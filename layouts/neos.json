@@ -40,7 +40,7 @@
               "id": "agents",
               "type": "block",
               "content": {
-                "mod": "agents"
+                "mod": "flare-scarab"
               },
               "size": {
                 "weight": 1
@@ -160,7 +160,7 @@
           "id": "status",
           "type": "block",
           "content": {
-            "mod": "workspace-status"
+            "mod": "glow-moss"
           },
           "size": {
             "px": 28
