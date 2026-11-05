@@ -1,9 +1,9 @@
 // Workspace spaces: stable colored avatars, worktrees under their checkout,
 // grouped by machine when more than one is known. After a space's name, the repo
 // its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
-// switch, right-click for its menu, drag to reorder.
+// switch, right-click for its menu, drag to reorder, chevron to list its tabs.
 
-import { View, div, svg } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
 
@@ -26,6 +26,10 @@ function place(s, ps) {
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
 const rowHeight = ({ tree }) => (tree ? 28 : 30);
+// A tab's program, as the tab bar picks it: its agent, else its first pane's.
+const programOf = (tab, ps) => ps.find((p) => p.tab === tab.id && p.program?.agent)?.program ?? ps.find((p) => p.tab === tab.id)?.program;
+// A tab's label, as the tab bar shows it: its name, or its program's for an unnamed tab.
+const tabName = (tab, prog) => (/^tb\d+$/.test(tab.name) ? prog?.name ?? "Terminal" : tab.name);
 const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 // Changes made outside Herdr (an editor's save, a commit in another app): looked
@@ -65,6 +69,7 @@ export default class Spaces extends View {
     this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}");
     for (const state of Object.values(this.reconnecting)) state.busy = false;
     this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
+    this.open = new Set(JSON.parse(localStorage.getItem("spaces.open") ?? "[]")); // spaces showing their tabs
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => this.refreshMachines(cx));
     // `git status` walks the whole tree, on another machine a process there:
@@ -298,7 +303,8 @@ export default class Spaces extends View {
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed) {
     const rows = this.ordered();
-    const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
+    const ps = collapsed ? [] : panes();
+    const draw = (r) => (collapsed ? [this.compact(r, t)] : [this.row(r, t), ...this.tabRows(r, ps, t)]);
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
     const loading = m => {
       const layout = machines().find(k => k.name === m)?.layout;
@@ -306,7 +312,7 @@ export default class Spaces extends View {
         || spaces().some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
     };
     const loadingRow = m => div().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(8).text_size(12).text_color(t.dim).child(collapsed ? "…" : "Loading…");
-    if (!remote.length) return loading(null) && !rows.length ? [loadingRow(null)] : rows.map(draw);
+    if (!remote.length) return loading(null) && !rows.length ? [loadingRow(null)] : rows.flatMap(draw);
     const machineNames = [null, ...remote];
     return machineNames.flatMap((m) => {
       const mine = rows.filter((r) => (r.w.machine ?? null) === m);
@@ -341,7 +347,7 @@ export default class Spaces extends View {
         .on_click(() => run("space.new", { machine: m ?? "" }))
         .child(svg("mods/workspace-chrome/plus.svg").size(12)).when(!collapsed, el => el.child("New space there"));
       if (!collapsed && rebuilt) return [head];
-      return [head, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : empty])];
+      return [head, ...(folded ? [] : mine.length ? mine.flatMap(draw) : [loading(m) ? loadingRow(m) : empty])];
     });
   }
 
@@ -420,8 +426,35 @@ export default class Spaces extends View {
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).text_color(t.dim)))
           .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(w.name.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? "?")))
           .child(div().flex_shrink(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
+          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
+          .child(div().id(`space-fold-${w.id}`).flex_none().p(3).rounded(4).text_color(t.dim).hover((s) => s.text_color(t.foreground))
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => { cx.stop_propagation(); this.toggle(w.id); cx.notify(); })
+            .child(svg(`mods/workspace-chrome/chevron-${this.open.has(w.id) ? "down" : "right"}.svg`).size(11))),
       );
+  }
+
+  toggle(id) {
+    this.open.has(id) ? this.open.delete(id) : this.open.add(id);
+    const ids = new Set(spaces().map((s) => s.id));
+    localStorage.setItem("spaces.open", JSON.stringify([...this.open].filter((s) => ids.has(s))));
+  }
+
+  // An open space's tabs, under its name; a click shows that tab.
+  tabRows({ w, tree }, ps, t) {
+    if (!this.open.has(w.id)) return [];
+    return (w.tabs ?? []).map((tab) => {
+      const on = w.active && tab.active;
+      const prog = programOf(tab, ps);
+      const mark = prog?.icon && (prog.tint ? svg(prog.icon).size(13).flex_none().text_color(t.muted) : image(prog.icon).w(13).h(13).flex_none());
+      return h_flex().id(`space-tab-${tab.id}`).h(26).flex_none().pl(tree ? 52 : 35).pr(8).gap(7).items_center().rounded(7)
+        .text_size(12.5).text_color(on ? t.foreground : t.muted)
+        .when(on, (el) => el.bg(t.hover))
+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .on_click(() => { run("space.select", { id: w.id }); run("tab.select", { id: tab.id }); })
+        .when(Boolean(mark), (el) => el.child(mark))
+        .child(div().flex_1().min_w(0).truncate().child(tabName(tab, prog)));
+    });
   }
 
   compact({ w, i }, t) {
