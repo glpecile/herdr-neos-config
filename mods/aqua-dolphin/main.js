@@ -1,12 +1,16 @@
-// Go to a tab. Drops from the Terminals layout's space chip (popup, at: "top"). Spaces with
-// something that needs you come first, quiet spaces (no agent running)
-// fold into "earlier". Type to filter, ↑/↓ and Enter to go, ctrl+d to close
+// Go to an agent or a tab. Agents come first, in the Agents panel's priority
+// sections (needs you, done, working, idle; newest change first); every space
+// and its tabs fold into "all spaces". Opens on the top agent you aren't in. Type to filter, ↑/↓ and Enter to go, ctrl+d to close
 // a tab, Esc to leave. Last rows: new work (a tab here, a space on this
 // computer or on each connected machine).
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { agents, spaces, terminals, run, hc, theme, settings, props, closeOverlay, openOverlay, shared, setShared } from "herdr";
+
+const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
+const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
+const PICK = new Set(["agent", "ctx", "new", "space"]);
 
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
 
@@ -39,7 +43,7 @@ export default class Picker extends View {
     this.filter = "";
     this.input = InputState.new({ placeholder: "Go to a tab, space or agent…" });
     this.input.on("change", (_e, cx) => { this.filter = this.input.value(); this.at = 0; cx.notify(); });
-    this.input.on("submit", () => this.go(this.rows().filter(r => r.kind === "ctx" || r.kind === "new" || r.kind === "space")[this.at]));
+    this.input.on("submit", () => this.go(this.rows().filter((r) => PICK.has(r.kind))[this.at]));
     this.input.focus();
     cx.timer.after(600, () => this.input.focus());
     this.at = null;
@@ -79,18 +83,26 @@ export default class Picker extends View {
         .filter((c) => !f || [w.name, c.ctx.name, ...c.mine.map((a) => a.program?.name ?? "")].join(" ").toLowerCase().includes(f));
       return { w, ctxs };
     });
-    const busy = groups.filter((p) => p.w.status && p.ctxs.length);
-    const quiet = groups.filter((p) => !p.w.status && p.ctxs.length);
-    busy.sort((a, b) => (b.w.status === "blocked") - (a.w.status === "blocked"));
     const out = [];
+    // ponytail: seq orders by last change, not by time in status like the panel's own clock.
+    const ranked = all
+      .filter((a) => !f || [a.space_name, a.tab_name, a.program?.name ?? ""].join(" ").toLowerCase().includes(f))
+      .sort((x, y) => (RANK[y.status] ?? 0) - (RANK[x.status] ?? 0) || y.seq - x.seq);
+    let sec = null;
+    for (const a of ranked) {
+      const rank = RANK[a.status] ?? 0;
+      if (sec?.rank !== rank) out.push((sec = { kind: "sec", rank, status: a.status, count: 0 }));
+      sec.count++;
+      out.push({ kind: "agent", a });
+    }
+    const listed = groups.filter((p) => p.ctxs.length);
     const add = (p) => {
       out.push({ kind: "head", w: p.w });
       for (const c of p.ctxs) out.push({ kind: "ctx", ...c });
     };
-    busy.forEach(add);
-    if (quiet.length) {
-      out.push({ kind: "earlier", count: quiet.length });
-      if (this.showEarlier || f) quiet.forEach(add);
+    if (listed.length) {
+      out.push({ kind: "earlier", count: listed.length });
+      if (this.showEarlier || f) listed.forEach(add);
     }
     out.push({ kind: "new" });
     out.push({ kind: "space", machine: null });
@@ -101,7 +113,8 @@ export default class Picker extends View {
   go(r) {
     if (!r) return;
     this.close();
-    if (r.kind === "ctx") run("tab.select", { id: r.ctx.id });
+    if (r.kind === "agent") run("agent.focus", { terminal: r.a.address });
+    else if (r.kind === "ctx") run("tab.select", { id: r.ctx.id });
     else if (r.kind === "new") run("tab.new");
     else if (r.kind === "space") run("space.new", { machine: r.machine ?? "" });
   }
@@ -114,15 +127,15 @@ export default class Picker extends View {
   render() {
     const t = theme();
     const rows = this.rows();
-    const pickable = rows.filter((r) => r.kind === "ctx" || r.kind === "new" || r.kind === "space");
-    // Opens on where you are.
-    if (this.at === null) this.at = Math.max(0, pickable.findIndex((r) => r.kind === "ctx" && r.w.active && r.ctx.active));
+    const pickable = rows.filter((r) => PICK.has(r.kind));
+    // Opens on the most urgent agent you aren't looking at: Enter goes there.
+    if (this.at === null) this.at = Math.max(0, pickable.findIndex((r) => r.kind === "agent" && !r.a.focused));
     this.at = Math.min(this.at, pickable.length - 1);
     const sel = pickable[this.at];
     // One continuous strip: each row (and the group title before it) at a fixed
     // y. Scrolling moves the strip only as far as it takes to keep the selected
     // row in view, so the arrows can't run the selection off the list.
-    const H = { head: 29, earlier: 35, new: 36, ctx: 32, space: 32 };
+    const H = { sec: 29, agent: 32, head: 29, earlier: 35, new: 36, ctx: 32, space: 32 };
     const tops = [];
     let y = 0;
     rows.forEach((r) => { tops.push(y); y += H[r.kind] ?? 32; });
@@ -156,6 +169,19 @@ export default class Picker extends View {
           .child(h_flex().size(18).rounded(5).bg(spaceColor(t, r.w)).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(r.w.name.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? "?"))
           .child(r.w.name);
       }
+      if (r.kind === "sec") {
+        return h_flex()
+          .px(10)
+          .pt(10)
+          .pb(3)
+          .gap(6)
+          .items_center()
+          .text_size(11)
+          .font_semibold()
+          .text_color(r.status === "idle" ? t.dim : t[r.status] ?? t.dim)
+          .child(SECTION[r.rank] ?? "Other")
+          .child(div().text_color(t.dim).font_normal().child(String(r.count)));
+      }
       if (r.kind === "earlier") {
         return h_flex()
           .id("pk-earlier")
@@ -172,7 +198,7 @@ export default class Picker extends View {
             this.showEarlier = !this.showEarlier;
             cx.notify();
           })
-          .child(`earlier: ${r.count} quiet space${r.count > 1 ? "s" : ""} ${this.showEarlier ? "▴" : "▾"}`);
+          .child(`all spaces: ${r.count} ${this.showEarlier ? "▴" : "▾"}`);
       }
       const on = r === sel;
       if (r.kind === "new" || r.kind === "space") {
@@ -193,6 +219,27 @@ export default class Picker extends View {
           .on_click(() => this.go(r))
           .child(div().w(12).child("+"))
           .child(label);
+      }
+      if (r.kind === "agent") {
+        const a = r.a;
+        return h_flex()
+          .id(`pk-ag-${a.address}`)
+          .mx(4)
+          .px(10)
+          .h(32)
+          .rounded(7)
+          .gap(10)
+          .items_center()
+          .cursor_pointer()
+          .when(on, (el) => el.bg(t.hover))
+          .hover((s) => s.bg(t.hover))
+          .on_click(() => this.go(r))
+          .child(this.glyph(t, a.status))
+          .child(div().flex_none().max_w(260).truncate().text_color(t.foreground).when(a.focused, (d) => d.font_semibold()).child(a.space_name))
+          .child(div().flex_1().truncate().text_color(t.dim).child(a.tab_name))
+          .when(a.status === "blocked", (el) => el.child(div().text_size(11).text_color(t.blocked).child("needs you")))
+          .when(a.status === "done", (el) => el.child(div().text_size(11).text_color(t.done).child("finished")))
+          .child(div().text_size(11).text_color(t.dim).child(a.program?.name ?? "agent"));
       }
       const who = r.mine.map((a) => a.program?.name ?? "agent").join(" · ");
       const here = r.w.active && r.ctx.active;
