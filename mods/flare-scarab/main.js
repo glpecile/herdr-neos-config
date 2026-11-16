@@ -3,7 +3,7 @@
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
+import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, setBadge } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -227,6 +227,9 @@ export default class Agents extends View {
     const sort = sortOf();
     let list = agents();
     this.listed = new Map(list.map((a) => [a.address, a.status]));
+    // Dock badge: how many agents finished while you weren't looking.
+    const done = list.filter((a) => a.status === "done").length;
+    if (done !== this.badge) setBadge(done ? String(done) : null), (this.badge = done);
     const all = terminals();
     this.migratePins(all);
     const shown = focused()?.agent;
