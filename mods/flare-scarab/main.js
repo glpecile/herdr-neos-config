@@ -3,7 +3,29 @@
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, setBadge } from "herdr";
+import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, setBadge, home, readTextFile, watchFolder, checking } from "herdr";
+
+// Claude Code reports done when its turn ends, also while a monitor or a background
+// command still runs. Its session file (~/.claude/sessions/<pid>.json) then says
+// "shell". Those agents go in shared "agents.shell"; the picker reads it too.
+// ponytail: a run_in_background dev server counts as working too; Claude Code doesn't tell them apart.
+// ponytail: this computer only; agents on other machines keep Herdr's word.
+const SESSIONS = () => `${home()}/.claude/sessions`;
+async function readShell() {
+  const pid = new Map(terminals().map((t) => [t.address, t.foreground?.pid]));
+  const shell = [];
+  for (const a of agents()) {
+    if (a.app !== "claude-code" || !pid.get(a.address)) continue;
+    try {
+      if (JSON.parse((await readTextFile(`${SESSIONS()}/${pid.get(a.address)}.json`)) ?? "{}").status === "shell") shell.push(a.address);
+    } catch {}
+  }
+  if (JSON.stringify(shell) !== JSON.stringify(shared("agents.shell") ?? [])) setShared("agents.shell", shell);
+}
+const withShell = (list) => {
+  const shell = new Set(shared("agents.shell") ?? []);
+  return list.map((a) => (shell.has(a.address) && (a.status === "done" || a.status === "idle") ? { ...a, status: "working" } : a));
+};
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -84,6 +106,12 @@ export default class Agents extends View {
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
     cx.timer.every(30000, (cx) => cx.notify());
+    if (!checking()) cx.spawn(async () => {
+      for (;;) {
+        await readShell();
+        await watchFolder(SESSIONS());
+      }
+    });
   }
 
   // Stamps agents whose state changed. Done and idle count as one: looking at a
@@ -225,7 +253,7 @@ export default class Agents extends View {
     if (props()?.sortMenu) return this.sortMenu(t);
     const collapsed = narrow();
     const sort = sortOf();
-    let list = agents();
+    let list = withShell(agents());
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     // Dock badge: how many agents finished while you weren't looking.
     const done = list.filter((a) => a.status === "done").length;

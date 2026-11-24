@@ -9,6 +9,13 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { agents, spaces, terminals, run, hc, theme, settings, props, closeOverlay, openOverlay, shared, setShared } from "herdr";
 
 const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
+
+// A Claude agent whose turn ended while a monitor or background command runs is
+// still working. The Agents panel (flare-scarab) keeps that list in "agents.shell".
+const withShell = (list) => {
+  const shell = new Set(shared("agents.shell") ?? []);
+  return list.map((a) => (shell.has(a.address) && (a.status === "done" || a.status === "idle") ? { ...a, status: "working", shell: true } : a));
+};
 const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
 const PICK = new Set(["agent", "ctx", "new", "space"]);
 
@@ -66,7 +73,7 @@ export default class Picker extends View {
 
   rows() {
     const f = this.filter.toLowerCase();
-    const all = agents();
+    const all = withShell(agents());
     const live = terminals().filter((x) => x.state === "live");
     const teamOf = (addrs) => {
       let n = 0;
@@ -78,6 +85,8 @@ export default class Picker extends View {
       const ctxs = w.tabs
         .map((ctx) => {
           const mine = all.filter((a) => a.tab === ctx.id);
+          // Herdr's tab word counts a shell agent as done; drop that when no other agent is.
+          if (ctx.status === "done" && mine.some((a) => a.shell) && !mine.some((a) => a.status === "done")) ctx = { ...ctx, status: "working" };
           return { w, ctx, mine, team: teamOf(mine.map((a) => a.address)) };
         })
         .filter((c) => !f || [w.name, c.ctx.name, ...c.mine.map((a) => a.program?.name ?? "")].join(" ").toLowerCase().includes(f));
