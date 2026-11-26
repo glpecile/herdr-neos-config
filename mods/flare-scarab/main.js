@@ -137,7 +137,8 @@ function icon(p, size, color) {
 export default class Agents extends View {
   init(_props, cx) {
     if (props()?.sortMenu) return;
-    this.folded = new Set();
+    this.folded = new Set(); // groups shut by hand
+    this.opened = new Set(); // agents whose shells, monitors and sub-agents show
     // Each agent's last state and when it changed (ms), kept across restarts.
     this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}");
     this.pendingPins = JSON.parse(localStorage.getItem("pins") ?? "[]");
@@ -359,7 +360,7 @@ export default class Agents extends View {
         ...jobs.map((j, n) => ({ job: { ...j, pane: a.pane }, lines: [n === jobs.length - 1 ? "└" : "├"] })),
       ];
       const r = row(a, i, subs);
-      if (this.folded.has(a.address)) return [r];
+      if (!this.opened.has(a.address)) return [r];
       return [r, ...subs.map((s) => (s.job ? this.jobRow(t, s, now) : this.subRow(t, s, shown, byPriority)))];
     };
 
@@ -367,7 +368,7 @@ export default class Agents extends View {
     const fold = (a, subs) => {
       const sts = subs.map((s) => (s.job ? "working" : kidStatus(s.t, this.listed)));
       const top = sts.reduce((m, s) => ((RANK[s] ?? 0) > (RANK[m] ?? 0) ? s : m), null);
-      const open = !this.folded.has(a.address);
+      const open = this.opened.has(a.address);
       return div()
         .id(`fold-${a.address}`)
         .h(18)
@@ -382,7 +383,7 @@ export default class Agents extends View {
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
         .on_click((_e, cx) => {
           cx.stop_propagation();
-          open ? this.folded.add(a.address) : this.folded.delete(a.address);
+          open ? this.opened.delete(a.address) : this.opened.add(a.address);
           cx.notify();
         })
         .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none())
@@ -466,7 +467,7 @@ export default class Agents extends View {
         .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)
           .when(subs.length > 0, el => el.on_click((_e, cx) => {
             cx.stop_propagation();
-            this.folded.has(a.address) ? this.folded.delete(a.address) : this.folded.add(a.address);
+            this.opened.has(a.address) ? this.opened.delete(a.address) : this.opened.add(a.address);
             cx.notify();
           })).child(pic)))
         .child(h_flex().flex_1().min_w(0).gap(5).items_center()
