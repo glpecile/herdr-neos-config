@@ -469,12 +469,17 @@ export default class Spaces extends View {
   // An open space's tabs, under its name; a click shows that tab.
   tabRows({ w, tree }, ps, t) {
     if (!this.open.has(w.id)) return [];
-    return (w.tabs ?? []).map((tab) => {
+    const tabs = w.tabs ?? [];
+    const x = tree ? 36 : 16;
+    return tabs.map((tab, n) => {
       const on = w.active && tab.active;
       const prog = programOf(tab, ps);
       const g = this.git[tabWhere(w, tab, ps)];
       const mark = prog?.icon && (prog.tint ? svg(prog.icon).size(13).flex_none().text_color(t.muted) : image(prog.icon).w(13).h(13).flex_none());
-      return h_flex().id(`space-tab-${tab.id}`).h(26).flex_none().pl(tree ? 52 : 35).pr(34).gap(7).items_center().rounded(7)
+      const last = n === tabs.length - 1;
+      return h_flex().id(`space-tab-${tab.id}`).relative().h(26).flex_none().pl(tree ? 52 : 35).pr(34).gap(7).items_center().rounded(7)
+        .child(div().absolute().left(x).top(0).w(1).bg(t.border).when(last, (l) => l.h(13)).when(!last, (l) => l.bottom(0)))
+        .child(div().absolute().left(x).top(13).w(tree ? 10 : 13).h(1).bg(t.border))
         .text_size(12.5).text_color(on ? t.foreground : t.muted)
         .when(on, (el) => el.bg(t.hover))
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
