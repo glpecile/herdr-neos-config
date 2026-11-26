@@ -3,7 +3,7 @@
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, setBadge, home, readTextFile, watchFolder, checking } from "herdr";
+import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, setBadge, home, readTextFile, watchFolder, checking, exec } from "herdr";
 
 // Claude Code reports done when its turn ends, also while a monitor or a background
 // command still runs. Its session file (~/.claude/sessions/<pid>.json) then says
@@ -22,6 +22,38 @@ async function readShell() {
   }
   if (JSON.stringify(shell) !== JSON.stringify(shared("agents.shell") ?? [])) setShared("agents.shell", shell);
 }
+// What a Claude Code agent runs: its child shells. A Monitor writes to a pipe,
+// a Bash command (background or not) to its tasks/<id>.output file.
+// ponytail: polls ps and lsof every 3s, a hook-written file if that ever costs.
+const age = (e) => {
+  const [d, hms] = e.includes("-") ? e.split("-") : [0, e];
+  return (hms.split(":").reverse().reduce((s, v, i) => s + v * [1, 60, 3600][i], 0) + d * 86400) * 1000;
+};
+async function readJobs() {
+  const owner = new Map(terminals().map((t) => [String(t.foreground?.pid), t.address]));
+  const claude = new Set(agents().filter((a) => a.app === "claude-code").map((a) => a.address));
+  const now = Date.now();
+  const jobs = [];
+  const ps = await exec("ps", ["-axwwo", "pid=,ppid=,etime=,command="]);
+  for (const line of ps.stdout.split("\n")) {
+    const m = line.match(/^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/);
+    const address = m && owner.get(m[2]);
+    const cmd = address && claude.has(address) && m[4].match(/eval '(.*)' < \/dev\/null/)?.[1];
+    if (cmd) jobs.push({ pid: m[1], address, since: now - age(m[3]), cmd: cmd.replaceAll("'\\''", "'").replaceAll("\\012", "\n"), kind: "shell" });
+  }
+  if (jobs.length) {
+    const out = await exec("lsof", ["-a", "-d", "1", "-Fpn", "-p", jobs.map((j) => j.pid).join(",")]);
+    let pid = null;
+    for (const line of out.stdout.split("\n")) {
+      if (line[0] === "p") pid = line.slice(1);
+      else if (line[0] === "n" && !line.endsWith(".output")) jobs.find((j) => j.pid === pid).kind = "monitor";
+    }
+  }
+  const by = new Map();
+  for (const j of jobs) by.set(j.address, [...(by.get(j.address) ?? []), j]);
+  return by;
+}
+
 const withShell = (list) => {
   const shell = new Set(shared("agents.shell") ?? []);
   return list.map((a) => (shell.has(a.address) && (a.status === "done" || a.status === "idle") ? { ...a, status: "working" } : a));
@@ -105,12 +137,26 @@ export default class Agents extends View {
     this.pendingPins = JSON.parse(localStorage.getItem("pins") ?? "[]");
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
+    this.jobs = new Map();
     cx.timer.every(30000, (cx) => cx.notify());
-    if (!checking()) cx.spawn(async () => {
+    if (checking()) return;
+    cx.spawn(async () => {
       for (;;) {
         await readShell();
         await watchFolder(SESSIONS());
       }
+    });
+    cx.timer.every(3000, (cx) => {
+      if (this.reading) return;
+      this.reading = true;
+      cx.spawn(async (cx) => {
+        try {
+          const jobs = await readJobs();
+          const key = (m) => JSON.stringify([...m].map(([a, js]) => [a, js.map((j) => [j.pid, j.kind])]));
+          if (key(jobs) !== key(this.jobs)) (this.jobs = jobs), cx.notify();
+        } catch {}
+        this.reading = false;
+      });
     });
   }
 
@@ -200,10 +246,11 @@ export default class Agents extends View {
   }
 
   // Live sub-agents of `addr`, depth first, each with the tree lines in front of it.
-  tree(all, addr, lead = []) {
+  // `more`: rows follow the last one (its jobs), so it isn't last.
+  tree(all, addr, lead = [], more = false) {
     const kids = all.filter((k) => k.parent === addr && k.state === "live");
     return kids.flatMap((k, i) => {
-      const last = i === kids.length - 1;
+      const last = i === kids.length - 1 && !more;
       return [
         { t: k, lines: [...lead, last ? "└" : "├"] },
         ...this.tree(all, k.address, [...lead, last ? "" : "│"]),
@@ -229,12 +276,38 @@ export default class Agents extends View {
       .when(on, (el) => el.bg(t.raised))
       .hover((s) => s.bg(t.hover))
       .on_click(() => this.peek(k.address))
-      .children(s.lines.map(l => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
-        .when(Boolean(l), el => el.border_l(1.5).border_color(t.input))
-        .when(l === "└" || l === "├", el => el.border_b(1.5).rounded_bl(6))))
+      .children(this.lines(t, s.lines))
       .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
       .child(div().flex_1().truncate().text_color(on ? t.foreground : t.muted).child(k.name || k.template || k.program?.name || k.address))
       .child(this.status(t, { status: st }, compact));
+  }
+
+  lines(t, ls) {
+    return ls.map(l => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
+      .when(Boolean(l), el => el.border_l(1.5).border_color(t.input))
+      .when(l === "└" || l === "├", el => el.border_b(1.5).rounded_bl(6)));
+  }
+
+  // A shell or monitor the agent runs: its command and how long it has run.
+  jobRow(t, s, now) {
+    const j = s.job;
+    const monitor = j.kind === "monitor";
+    return h_flex()
+      .id(`job-${j.pid}`)
+      .pl(39)
+      .pr(8)
+      .rounded(8)
+      .h(26)
+      .flex_none()
+      .items_center()
+      .text_size(12.5)
+      .hover((el) => el.bg(t.hover))
+      .tooltip(`${monitor ? "Monitor" : "Shell"}: ${j.cmd}`)
+      .on_click(() => run("pane.focus", { pane: j.pane }))
+      .children(this.lines(t, s.lines))
+      .child(svg(`mods/workspace-chrome/${monitor ? "monitor" : "terminal"}.svg`).size(14).mr(8).flex_none().text_color(t.muted))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(j.cmd.split("\n")[0].replace(/^cd \S+ && /, "")))
+      .child(div().flex_none().ml(6).text_size(11).text_color(t.dim).child(duration(now - j.since)));
   }
 
   // compact: a ! for blocked where a header already says "Needs you".
@@ -274,15 +347,19 @@ export default class Agents extends View {
     setAgentOrder(list.map((a) => a.address));
 
     const withKids = (a, i) => {
-      const subs = collapsed ? [] : this.tree(all, a.address);
+      const jobs = collapsed ? [] : this.jobs.get(a.address) ?? [];
+      const subs = collapsed ? [] : [
+        ...this.tree(all, a.address, [], jobs.length > 0),
+        ...jobs.map((j, n) => ({ job: { ...j, pane: a.pane }, lines: [n === jobs.length - 1 ? "└" : "├"] })),
+      ];
       const r = row(a, i, subs);
       if (this.folded.has(a.address)) return [r];
-      return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];
+      return [r, ...subs.map((s) => (s.job ? this.jobRow(t, s, now) : this.subRow(t, s, shown, byPriority)))];
     };
 
     // The fold chevron; folded, the count too, colored by the most urgent one.
     const fold = (a, subs) => {
-      const sts = subs.map((s) => kidStatus(s.t, this.listed));
+      const sts = subs.map((s) => (s.job ? "working" : kidStatus(s.t, this.listed)));
       const top = sts.reduce((m, s) => ((RANK[s] ?? 0) > (RANK[m] ?? 0) ? s : m), null);
       const open = !this.folded.has(a.address);
       return div()
