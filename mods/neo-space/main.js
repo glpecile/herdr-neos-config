@@ -453,10 +453,11 @@ export default class Spaces extends View {
           .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(w.name.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? "?")))
           .child(div().flex_shrink(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail({ ...g, ...sum }, tree, w.name, t) : h_flex().flex_1().gap(5).justify_end().items_center().children(arrows(sum, t)))
-          .child(div().id(`space-fold-${w.id}`).flex_none().p(3).rounded(4).text_color(t.dim).hover((s) => s.text_color(t.foreground))
+          .child(h_flex().id(`space-fold-${w.id}`).flex_none().h(18).px(3).gap(3).items_center().rounded(4).text_size(11).text_color(t.dim).hover((s) => s.text_color(t.foreground))
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_click((_e, cx) => { cx.stop_propagation(); this.toggle(w.id); cx.notify(); })
-            .child(svg(`mods/workspace-chrome/chevron-${this.open.has(w.id) ? "down" : "right"}.svg`).size(11))),
+            .child(svg(`mods/workspace-chrome/chevron-${this.open.has(w.id) ? "down" : "right"}.svg`).size(11).flex_none())
+            .when(!this.open.has(w.id), (el) => el.child(String(w.tabs?.length ?? 0)))),
       );
   }
 
