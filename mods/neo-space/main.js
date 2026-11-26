@@ -1,7 +1,7 @@
 // Workspace spaces: stable colored avatars, worktrees under their checkout,
 // grouped by machine when more than one is known. After a space's name, the repo
 // its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
-// switch, right-click for its menu, drag to reorder, chevron to list its tabs.
+// switch, right-click for its menu, drag to reorder, chevron to list its tabs, each with its own ahead/behind.
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -31,6 +31,15 @@ const programOf = (tab, ps) => ps.find((p) => p.tab === tab.id && p.program?.age
 // A tab's label, as the tab bar shows it: its name, or its program's for an unnamed tab.
 const tabName = (tab, prog) => (/^tb\d+$/.test(tab.name) ? prog?.name ?? "Terminal" : tab.name);
 const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
+// A tab's place: its first terminal's live folder.
+const tabWhere = (s, tab, ps) => {
+  const cwd = ps.find((p) => p.tab === tab.id && p.cwd)?.cwd;
+  return cwd ? JSON.stringify([s.machine ?? null, cwd]) : null;
+};
+const arrows = (g, t) => [
+  ...(g.ahead > 0 ? [div().flex_none().text_size(11.5).text_color(t.ansi2).child(`\u2191${g.ahead}`)] : []),
+  ...(g.behind > 0 ? [div().flex_none().text_size(11.5).text_color(t.ansi1).child(`\u2193${g.behind}`)] : []),
+];
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 // Changes made outside Herdr (an editor's save, a commit in another app): looked
 // for this often, in repos the list shows, while the window is in front.
@@ -92,7 +101,13 @@ export default class Spaces extends View {
   due(now, sp, ps) {
     // Moved there: what it knew of that place may be old.
     const at = {};
-    for (const s of sp) at[s.id] = where(s, ps);
+    for (const s of sp) {
+      at[s.id] = where(s, ps);
+      for (const tab of s.tabs ?? []) {
+        const k = tabWhere(s, tab, ps);
+        if (k) at[`tab:${tab.id}`] = k;
+      }
+    }
     const keys = new Set(Object.values(at).filter((k) => JSON.parse(k)[1]));
     const due = new Set([...keys].filter((k) => !(k in this.git)));
     for (const [id, k] of Object.entries(at)) if (this.at[id] && this.at[id] !== k && keys.has(k)) due.add(k);
@@ -103,7 +118,7 @@ export default class Spaces extends View {
     for (const p of ps) {
       if (!p.terminal || !spaceOf[p.tab]) continue;
       busy[p.pane] = p.status === "working" || !(p.program?.shell || p.program?.agent);
-      if (this.busy[p.pane] && !busy[p.pane]) this.sameRepo(at[spaceOf[p.tab].id], keys).forEach((k) => due.add(k));
+      if (this.busy[p.pane] && !busy[p.pane]) this.sameRepo(at[`tab:${p.tab}`] ?? at[spaceOf[p.tab].id], keys).forEach((k) => due.add(k));
     }
     this.busy = busy;
     for (const m of machines()) {
@@ -304,7 +319,7 @@ export default class Spaces extends View {
   grouped(t, collapsed) {
     const rows = this.ordered();
     const ps = collapsed ? [] : panes();
-    const draw = (r) => (collapsed ? [this.compact(r, t)] : [this.row(r, t), ...this.tabRows(r, ps, t)]);
+    const draw = (r) => (collapsed ? [this.compact(r, t)] : [this.row(r, t, ps), ...this.tabRows(r, ps, t)]);
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
     const loading = m => {
       const layout = machines().find(k => k.name === m)?.layout;
@@ -369,11 +384,22 @@ export default class Spaces extends View {
       .text_size(11.5)
       .text_color(t.dim)
       .when(Boolean(where), (el) => el.child(div().min_w(0).truncate().child(where)))
-      .when(g.ahead > 0, (el) => el.child(div().flex_none().text_color(t.ansi2).child(`\u2191${g.ahead}`)))
-      .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)));
+      .children(arrows(g, t));
   }
 
-  row({ w, i, g, tree }, t) {
+  // A space's ahead/behind: its tabs' summed, each repo and branch once.
+  total(w, ps) {
+    const seen = new Map();
+    for (const tab of w.tabs ?? []) {
+      const g = this.git[tabWhere(w, tab, ps)];
+      if (g) seen.set(JSON.stringify([g.repo, g.branch]), g);
+    }
+    const sum = (f) => [...seen.values()].reduce((n, g) => n + g[f], 0);
+    return { ahead: sum("ahead"), behind: sum("behind") };
+  }
+
+  row({ w, i, g, tree }, t, ps) {
+    const sum = this.total(w, ps);
     const on = w.active;
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
     const colors = shared("space.colors") ?? {};
@@ -426,7 +452,7 @@ export default class Spaces extends View {
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).text_color(t.dim)))
           .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(w.name.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? "?")))
           .child(div().flex_shrink(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
+          .child(g ? this.gitTail({ ...g, ...sum }, tree, w.name, t) : h_flex().flex_1().gap(5).justify_end().items_center().children(arrows(sum, t)))
           .child(div().id(`space-fold-${w.id}`).flex_none().p(3).rounded(4).text_color(t.dim).hover((s) => s.text_color(t.foreground))
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_click((_e, cx) => { cx.stop_propagation(); this.toggle(w.id); cx.notify(); })
@@ -446,14 +472,16 @@ export default class Spaces extends View {
     return (w.tabs ?? []).map((tab) => {
       const on = w.active && tab.active;
       const prog = programOf(tab, ps);
+      const g = this.git[tabWhere(w, tab, ps)];
       const mark = prog?.icon && (prog.tint ? svg(prog.icon).size(13).flex_none().text_color(t.muted) : image(prog.icon).w(13).h(13).flex_none());
-      return h_flex().id(`space-tab-${tab.id}`).h(26).flex_none().pl(tree ? 52 : 35).pr(8).gap(7).items_center().rounded(7)
+      return h_flex().id(`space-tab-${tab.id}`).h(26).flex_none().pl(tree ? 52 : 35).pr(34).gap(7).items_center().rounded(7)
         .text_size(12.5).text_color(on ? t.foreground : t.muted)
         .when(on, (el) => el.bg(t.hover))
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
         .on_click(() => { run("space.select", { id: w.id }); run("tab.select", { id: tab.id }); })
         .when(Boolean(mark), (el) => el.child(mark))
-        .child(div().flex_1().min_w(0).truncate().child(tabName(tab, prog)));
+        .child(div().flex_1().min_w(0).truncate().child(tabName(tab, prog)))
+        .children(g ? arrows(g, t) : []);
     });
   }
 
