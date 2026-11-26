@@ -47,6 +47,7 @@ function spaceColor(t, p) {
 
 export default class Picker extends View {
   init(_props, cx) {
+    openOverlay({ mod: "dark-neos", kind: "window", frame: "none", width: 1, height: 1, props: { watch: "aqua-dolphin", target: props().overlay } });
     this.filter = "";
     this.input = InputState.new({ placeholder: "Go to a tab, space or agent…" });
     this.input.on("change", (_e, cx) => { this.filter = this.input.value(); this.at = 0; cx.notify(); });
