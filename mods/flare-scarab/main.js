@@ -22,8 +22,8 @@ async function readShell() {
   }
   if (JSON.stringify(shell) !== JSON.stringify(shared("agents.shell") ?? [])) setShared("agents.shell", shell);
 }
-// What a Claude Code agent runs: its child shells. A Monitor writes to a pipe,
-// a Bash command (background or not) to its tasks/<id>.output file.
+// What a Claude Code agent runs: its child shells, or the command itself when it
+// ran with `exec`. A Monitor writes to a socket, a Bash command to a file.
 // ponytail: polls ps and lsof every 3s, a hook-written file if that ever costs.
 const age = (e) => {
   const [d, hms] = e.includes("-") ? e.split("-") : [0, e];
@@ -33,21 +33,27 @@ async function readJobs() {
   const owner = new Map(terminals().map((t) => [String(t.foreground?.pid), t.address]));
   const claude = new Set(agents().filter((a) => a.app === "claude-code").map((a) => a.address));
   const now = Date.now();
-  const jobs = [];
+  const found = [];
   const ps = await exec("ps", ["-axwwo", "pid=,ppid=,etime=,command="]);
   for (const line of ps.stdout.split("\n")) {
     const m = line.match(/^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/);
     const address = m && owner.get(m[2]);
-    const cmd = address && claude.has(address) && m[4].match(/eval '(.*)' < \/dev\/null/)?.[1];
-    if (cmd) jobs.push({ pid: m[1], address, since: now - age(m[3]), cmd: cmd.replaceAll("'\\''", "'").replaceAll("\\012", "\n"), kind: "shell" });
+    if (!address || !claude.has(address) || /^caffeinate /.test(m[4])) continue;
+    const wrapped = m[4].match(/eval '(.*)' < \/dev\/null/)?.[1];
+    found.push({ pid: m[1], address, since: now - age(m[3]), cmd: (wrapped ?? m[4]).replaceAll("'\\''", "'").replaceAll("\\012", "\n"), wrapped: wrapped !== undefined });
   }
-  if (jobs.length) {
-    const out = await exec("lsof", ["-a", "-d", "1", "-Fpn", "-p", jobs.map((j) => j.pid).join(",")]);
-    let pid = null;
+  const jobs = [];
+  if (found.length) {
+    const out = await exec("lsof", ["-a", "-d", "0,1", "-Ffnt", "-p", found.map((j) => j.pid).join(",")]);
+    let j = null, fd = null, type = null;
     for (const line of out.stdout.split("\n")) {
-      if (line[0] === "p") pid = line.slice(1);
-      else if (line[0] === "n" && !line.endsWith(".output")) jobs.find((j) => j.pid === pid).kind = "monitor";
+      if (line[0] === "p") j = found.find((f) => f.pid === line.slice(1));
+      else if (line[0] === "f") fd = line.slice(1);
+      else if (line[0] === "t") type = line.slice(1);
+      else if (line[0] === "n" && j && fd === "0") j.quiet = line === "n/dev/null";
+      else if (line[0] === "n" && j && fd === "1") j.kind = type === "unix" || type === "PIPE" || type === "FIFO" ? "monitor" : "shell";
     }
+    for (const { wrapped, quiet, ...job } of found) if (wrapped || quiet) jobs.push({ kind: "shell", ...job });
   }
   const by = new Map();
   for (const j of jobs) by.set(j.address, [...(by.get(j.address) ?? []), j]);
