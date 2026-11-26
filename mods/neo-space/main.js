@@ -3,7 +3,7 @@
 // its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
 // switch, right-click for its menu, drag to reorder, chevron to list its tabs, each with its own ahead/behind.
 
-import { View, div, image, svg } from "gpui-kit";
+import { View, div, image, svg, Background, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
 
@@ -48,6 +48,14 @@ const FALLBACK = 60000;
 // What a stored color name looks like on an avatar (the same in every mod
 // that draws space avatars): one strong color per hue, light and dark alike.
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
+
+// An avatar tile: a rounded square, light at the top left, fading to the bottom right.
+const r = "28%", far = "72%";
+const TILE = PathBuilder.fill().move_to(r, 0).line_to(far, 0).arc_to(r, r, 0, false, true, "100%", r).line_to("100%", far)
+  .arc_to(r, r, 0, false, true, far, "100%").line_to(r, "100%").arc_to(r, r, 0, false, true, 0, far).line_to(0, r)
+  .arc_to(r, r, 0, false, true, r, 0).close().build();
+const mix = (hex, k) => "#" + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k) + 255 * k).toString(16).padStart(2, "0")).join("");
+const tileBg = (fill) => Background.linear_gradient(135, mix(fill, 0.3), fill.slice(0, 7) + "26").color_space("oklab");
 
 // A space speaks up only when something in it needs you.
 export function glyph(status) {
@@ -450,7 +458,7 @@ export default class Spaces extends View {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).text_color(t.dim)))
-          .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(w.name.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? "?")))
+          .when(!tree, el => el.child(h_flex().relative().size(18).flex_none().items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(globalThis.window.paint_path(TILE, tileBg(fill)).absolute().size_full()).child(div().relative().child(w.name.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? "?"))))
           .child(div().flex_shrink(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail({ ...g, ...sum }, tree, w.name, t) : h_flex().flex_1().gap(5).justify_end().items_center().children(arrows(sum, t)))
           .child(h_flex().id(`space-fold-${w.id}`).flex_none().h(18).px(3).gap(3).items_center().rounded(4).text_size(11).text_color(t.dim).hover((s) => s.text_color(t.foreground))
