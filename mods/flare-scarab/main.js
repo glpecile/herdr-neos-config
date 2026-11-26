@@ -531,7 +531,8 @@ export default class Agents extends View {
       .when(!collapsed, (el) =>
         el.child(
           h_flex()
-            .px(16)
+            .pl(16)
+            .pr(12)
             .h(30)
             .pt(8)
             .flex_none()
@@ -543,9 +544,14 @@ export default class Agents extends View {
             .child(
               div()
                 .id("ag-sort")
-                .text_size(11)
+                .size(22)
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(6)
                 .text_color(t.dim)
-                .hover((s) => s.text_color(t.foreground))
+                .hover((s) => s.bg(t.hover).text_color(t.foreground))
                 .on_click(() => openOverlay({ mod: "flare-scarab", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }))
                 .tooltip(`Sort agents: ${sort.label}`)
                 .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)),
