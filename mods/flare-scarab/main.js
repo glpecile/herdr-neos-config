@@ -38,7 +38,7 @@ async function readJobs() {
   for (const line of ps.stdout.split("\n")) {
     const m = line.match(/^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/);
     const address = m && owner.get(m[2]);
-    if (!address || !claude.has(address) || /^caffeinate /.test(m[4])) continue;
+    if (!address || !claude.has(address) || /^(caffeinate |\S*claude (daemon|bg-spare) )/.test(m[4])) continue;
     const wrapped = m[4].match(/eval '(.*)' < \/dev\/null/)?.[1];
     found.push({ pid: m[1], address, since: now - age(m[3]), cmd: (wrapped ?? m[4]).replaceAll("'\\''", "'").replaceAll("\\012", "\n"), wrapped: wrapped !== undefined });
   }
