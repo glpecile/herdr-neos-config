@@ -364,9 +364,9 @@ export default class Agents extends View {
       return [r, ...subs.map((s) => (s.job ? this.jobRow(t, s, now) : this.subRow(t, s, shown, byPriority)))];
     };
 
-    // The fold chevron; folded, the count too, colored by the most urgent one.
+    // The fold chevron; folded, the count too, colored by the most urgent sub-agent (shells and monitors stay dim).
     const fold = (a, subs) => {
-      const sts = subs.map((s) => (s.job ? "working" : kidStatus(s.t, this.listed)));
+      const sts = subs.map((s) => (s.job ? null : kidStatus(s.t, this.listed)));
       const top = sts.reduce((m, s) => ((RANK[s] ?? 0) > (RANK[m] ?? 0) ? s : m), null);
       const open = this.opened.has(a.address);
       return div()
