@@ -1,5 +1,5 @@
 // Workspace spaces, in order, and where each tab lives. A space groups work, not a
-// folder: it is its name, folded with its tab count. Open, its
+// folder: it is its name, folded with its tab count. Open, it is a card and its
 // tabs hang from a tree line, each with its folder and branch. An open space's header
 // sticks to the top while its tabs scroll by.
 // Worktrees sit under their checkout, machines get a header once one isn't this
@@ -336,10 +336,19 @@ export default class Spaces extends View {
     const draw = (r) => {
       if (collapsed) return [this.compact(r, t)];
       const tabs = this.tabRows(r, ps, t);
-      const h = rowHeight() + (tabs.length ? (r.w.tabs?.length ?? 0) * 24 + 4 : 0);
-      sections.push({ r, top: y, bottom: y + h });
-      y += h;
-      return [this.row(r, t, ps), ...tabs];
+      if (!tabs.length) {
+        sections.push({ r, top: y, bottom: y + rowHeight() });
+        y += rowHeight();
+        return [this.row(r, t, ps)];
+      }
+      // An open space is a card, as the Changes panel: its header and tabs in one border
+      // (brighter in the space you are in). 4px around it, a 1px border inside that.
+      const inner = rowHeight() + (r.w.tabs?.length ?? 0) * 24 + 4;
+      sections.push({ r, top: y + 5, bottom: y + 5 + inner });
+      y += inner + 10;
+      return [v_flex().id(`space-card-${r.w.id}`).flex_none().my(4).rounded(10).bg(t.background).border_1()
+        .border_color(r.w.active ? t.input : t.border)
+        .child(this.row(r, t, ps)).children(tabs)];
     };
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
     const loading = m => {
@@ -488,7 +497,7 @@ export default class Spaces extends View {
         const g = this.git[tabWhere(w, tab, ps)];
         const mark = prog?.icon && (prog.tint ? svg(prog.icon).size(13).flex_none().text_color(t.muted) : image(prog.icon).w(13).h(13).flex_none());
         const last = n === tabs.length - 1;
-        return h_flex().id(`space-tab-${tab.id}`).h(24).flex_none().items_center()
+        return h_flex().id(`space-tab-${tab.id}`).h(24).flex_none().pr(4).items_center()
           // A rounded elbow per tab, and the stem on to the next one.
           .child(div().relative().w(guide + 12).h_full().flex_none()
             .child(div().absolute().left(guide).top(n ? 0 : -4).w(9).h(n ? 12 : 16).border_l(1.5).border_b(1.5).rounded_bl(6).border_color(t.input))
@@ -518,7 +527,8 @@ export default class Spaces extends View {
     const cur = [...this.sections].reverse().find((s) => s.top < y && s.bottom > y);
     if (!cur || !this.open.has(cur.r.w.id)) return null;
     const top = Math.min(0, cur.bottom - y - rowHeight());
-    return div().absolute().left(8).right(8).top(top).bg(t.chrome).border_b(1).border_color(t.border)
+    return div().absolute().left(8).right(8).top(top).rounded(10).bg(t.background).border_1()
+      .border_color(cur.r.w.active ? t.input : t.border)
       .child(this.row(cur.r, t, panes(), true));
   }
 
