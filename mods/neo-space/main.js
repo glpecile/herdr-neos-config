@@ -511,10 +511,14 @@ export default class Spaces extends View {
         const mark = prog?.icon && (prog.tint ? svg(prog.icon).size(13).flex_none().text_color(t.muted) : image(prog.icon).w(13).h(13).flex_none());
         const last = n === tabs.length - 1;
         return h_flex().id(`space-tab-${tab.id}`).h(24).flex_none().pr(4).items_center()
-          // A rounded elbow per tab, and the stem on to the next one.
+          // A tree: one straight stem with a straight branch to each tab (├), and a rounded
+          // elbow only at the last (└). The first starts a little higher, under the chevron.
           .child(div().relative().w(guide + 12).h_full().flex_none()
-            .child(div().absolute().left(guide).top(n ? 0 : -4).w(9).h(n ? 12 : 16).border_l(1.5).border_b(1.5).rounded_bl(6).border_color(t.input))
-            .when(!last, (el) => el.child(div().absolute().left(guide).top(n ? 0 : -4).bottom(0).w(2).border_l(1.5).border_color(t.input))))
+            .when(!last, (el) => el
+              .child(div().absolute().left(guide).top(n ? 0 : -4).bottom(0).w(1.5).bg(t.input))
+              .child(div().absolute().left(guide).top(11.25).w(9).h(1.5).bg(t.input)))
+            .when(last, (el) => el.child(div().absolute().left(guide).top(n ? 0 : -4).w(9).h(n ? 12.75 : 16.75)
+              .border_l(1.5).border_b(1.5).rounded_bl(6).border_color(t.input))))
           .child(h_flex().id(`space-tab-in-${tab.id}`).flex_1().min_w(0).h_full().px(6).gap(7).items_center().rounded(6)
             .text_size(12).text_color(on ? t.foreground : t.muted)
             .when(on, (el) => el.bg(t.selected))
