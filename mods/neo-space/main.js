@@ -443,8 +443,9 @@ export default class Spaces extends View {
       .flex_none()
       .justify_center()
       .rounded(8)
-      .when(on, (el) => el.bg(t.selected))
-      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      // Open, the active tab below says where you are: one highlight, not two.
+      .when(on && !open, (el) => el.bg(t.selected))
+      .when(!(on && !open), (el) => el.hover((s) => s.bg(t.hover)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
         div().absolute().left(0).right(0).h(2).bg(t.accent)
@@ -500,9 +501,9 @@ export default class Spaces extends View {
     localStorage.setItem("spaces.open", JSON.stringify([...this.open].filter((s) => ids.has(s))));
   }
 
-  // An open space: its path and branch under its name, then its tabs along one guide
-  // (brighter in the space you are in). A tab names its folder (and branch) only when
-  // it isn't the space's. A click shows that tab.
+  // An open space: its path and branch under its name, then its tabs on the Agents
+  // panel's tree line. Each tab names its folder, and its branch when it isn't the
+  // space's. A click shows that tab.
   tabRows({ w, tree }, ps, t) {
     if (!this.open.has(w.id)) return [];
     const tabs = w.tabs ?? [];
@@ -511,28 +512,33 @@ export default class Spaces extends View {
     const guide = tree ? 33 : 15; // under the chevron
     return [
       h_flex().h(18).flex_none().pl(guide + 29).pr(8).items_center().child(crumbs(t, start, startGit?.branch)),
-      v_flex().flex_none().ml(guide).mb(4).pl(6).border_l(1).border_color(w.active ? t.dim : t.border)
-        .children(tabs.map((tab) => {
-          const on = w.active && tab.active;
-          const prog = programOf(tab, ps);
-          const cwd = ps.find((p) => p.tab === tab.id && p.cwd)?.cwd;
-          const g = this.git[tabWhere(w, tab, ps)];
-          const away = cwd && cwd !== start;
-          const otherBranch = g?.branch && g.branch !== startGit?.branch;
-          const mark = prog?.icon && (prog.tint ? svg(prog.icon).size(13).flex_none().text_color(t.muted) : image(prog.icon).w(13).h(13).flex_none());
-          return h_flex().id(`space-tab-${tab.id}`).h(24).flex_none().px(6).gap(7).items_center().rounded(6)
+      ...tabs.map((tab, n) => {
+        const on = w.active && tab.active;
+        const prog = programOf(tab, ps);
+        const cwd = ps.find((p) => p.tab === tab.id && p.cwd)?.cwd;
+        const g = this.git[tabWhere(w, tab, ps)];
+        const otherBranch = g?.branch && g.branch !== startGit?.branch;
+        const mark = prog?.icon && (prog.tint ? svg(prog.icon).size(13).flex_none().text_color(t.muted) : image(prog.icon).w(13).h(13).flex_none());
+        const last = n === tabs.length - 1;
+        return h_flex().id(`space-tab-${tab.id}`).h(24).flex_none().items_center()
+          // A rounded elbow per tab, and the stem on to the next one.
+          .child(div().relative().w(guide + 12).h_full().flex_none()
+            .child(div().absolute().left(guide).top(n ? 0 : -4).w(9).h(n ? 12 : 16).border_l(1.5).border_b(1.5).rounded_bl(6).border_color(t.input))
+            .when(!last, (el) => el.child(div().absolute().left(guide).top(n ? 0 : -4).bottom(0).w(2).border_l(1.5).border_color(t.input))))
+          .child(h_flex().id(`space-tab-in-${tab.id}`).flex_1().min_w(0).h_full().px(6).gap(7).items_center().rounded(6)
             .text_size(12).text_color(on ? t.foreground : t.muted)
             .when(on, (el) => el.bg(t.selected))
             .hover((s) => s.bg(t.hover).text_color(t.foreground))
             .on_click(() => { run("space.select", { id: w.id }); run("tab.select", { id: tab.id }); })
             .when(Boolean(mark), (el) => el.child(mark))
             .child(div().flex_1().min_w(0).truncate().child(tabName(tab, prog)))
-            .when(Boolean(away || otherBranch), (el) => el.child(h_flex().flex_none().max_w(140).gap(3).items_center().font_family(MONO).text_size(10).text_color(t.dim)
+            .child(h_flex().flex_none().max_w(140).gap(3).items_center().font_family(MONO).text_size(10).text_color(t.dim)
               .child(svg("mods/workspace-chrome/folder.svg").size(10).flex_none())
               .child(div().min_w(0).truncate().child(leafOf(cwd ?? start)))
-              .when(Boolean(otherBranch), (b) => b.child(div().flex_none().opacity(0.8).child(`@${g.branch}`)))))
-            .children(g ? arrows(g, t) : []);
-        })),
+              .when(Boolean(otherBranch), (b) => b.child(div().flex_none().opacity(0.8).child(`@${g.branch}`))))
+            .children(g ? arrows(g, t) : []));
+      }),
+      div().h(4).flex_none(),
     ];
   }
 
