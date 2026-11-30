@@ -89,6 +89,15 @@ export default class Spaces extends View {
     this.open = new Set(JSON.parse(localStorage.getItem("spaces.open") ?? "[]")); // spaces showing their tabs
     this.scroll = ScrollHandle.new();
     this.sections = []; // each drawn space: { r, top, bottom } in list px, for the sticky header
+    // A scrollbar drag and the end of a trackpad's momentum send no wheel event the
+    // sticky header can follow: look at the offset, and redraw when it moved.
+    cx.timer.every(100, (cx) => {
+      const y = this.scroll.offset().y;
+      if (y !== this.lastY) {
+        this.lastY = y;
+        cx.notify();
+      }
+    });
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => this.refreshMachines(cx));
     // `git status` walks the whole tree, on another machine a process there:
