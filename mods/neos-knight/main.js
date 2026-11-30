@@ -125,7 +125,19 @@ export default class Changes extends View {
     });
   }
 
+  // The Changes button in the tab bar (brave-neos) shows these counts too. Called
+  // after a refresh, not in render: Herdr drops setShared made while rendering.
+  share() {
+    const add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
+    if (add === this.sharedAdd && del === this.sharedDel) return;
+    this.sharedAdd = add;
+    this.sharedDel = del;
+    setShared("changes.lines", { add, del });
+  }
+
   refreshIfDue(cx) {
+    // A hidden panel doesn't render, so the timer notices another focused folder too.
+    if (this.context && key() !== this.context.key) return this.refresh(cx);
     const active = window()?.active !== false, context = this.context;
     const refocused = active && this.windowActive === false;
     this.windowActive = active;
@@ -195,7 +207,7 @@ export default class Changes extends View {
       try {
         const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
         if (!this.current(context)) return;
-        if (top.code !== 0) { this.root = null; this.files = []; this.setLines([]); this.open = null; this.error = "Not a git repository"; return; }
+        if (top.code !== 0) { this.root = null; this.files = []; this.share(); this.setLines([]); this.open = null; this.error = "Not a git repository"; return; }
         const root = top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
         this.watch(root, context, cx);
         const scan = await repoStatus(root, on, request, cx, () => this.context === context);
@@ -233,6 +245,7 @@ export default class Changes extends View {
         }
         if (!this.current(context)) return;
         this.root = root; this.on = on; this.hasHead = hasHead; this.files = files; this.limited = entries.length > 1000; this.error = null;
+        this.share();
         if (this.open && !files.some((f) => f.path === this.open)) { this.open = null; this.setLines([]); }
         // The first file's diff shows until you pick another.
         if (!this.open && !this.closed && files.length) this.open = files[0].path;
@@ -318,12 +331,6 @@ export default class Changes extends View {
     if (key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
     const t = theme(), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
-    // The Changes button in the tab bar (brave-neos) shows these counts too.
-    if (add !== this.sharedAdd || del !== this.sharedDel) {
-      this.sharedAdd = add;
-      this.sharedDel = del;
-      cx.spawn(async () => setShared("changes.lines", { add, del }));
-    }
     const enabled = Boolean(this.message.trim() && this.root && !this.busy && !this.loading);
     return v_flex().id("changes").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13).track_focus(this.handle)
       .on_key_down((e, cx) => {
