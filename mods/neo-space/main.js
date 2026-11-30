@@ -1,5 +1,5 @@
 // Workspace spaces, in order, and where each tab lives. A space groups work, not a
-// folder: it is its name, folded with its tab count. Open, it is a card and its
+// folder: every space is a borderless card, its name and, folded, its tab count. Open, its
 // tabs hang from a tree line, each with its folder and branch. An open space's header
 // sticks to the top while its tabs scroll by.
 // Worktrees sit under their checkout, machines get a header once one isn't this
@@ -56,6 +56,15 @@ const tilde = (path) => {
   return h && path && (path === h || path.startsWith(h + "/")) ? "~" + path.slice(h.length) : path ?? "";
 };
 const leafOf = (path) => (tilde(path) === "~" ? "~" : base(path ?? ""));
+
+// `a` moved toward `b` by `k`, both #rrggbb.
+const mix = (a, b, k) => "#" + [1, 3, 5].map((i) => {
+  const x = parseInt(a.slice(i, i + 2), 16), y = parseInt(b.slice(i, i + 2), 16);
+  return Math.round(x + (y - x) * k).toString(16).padStart(2, "0");
+}).join("");
+// The line under a pinned header: halfway from the card's fill to the theme border
+// (Mocha #282839), quiet enough not to frame the card.
+const divider = (t) => mix(t.background, t.border, 0.5);
 
 // A space speaks up only when something in it needs you.
 export function glyph(status) {
@@ -345,18 +354,13 @@ export default class Spaces extends View {
     const draw = (r) => {
       if (collapsed) return [this.compact(r, t)];
       const tabs = this.tabRows(r, ps, t);
-      if (!tabs.length) {
-        sections.push({ r, top: y, bottom: y + rowHeight() });
-        y += rowHeight();
-        return [this.row(r, t, ps)];
-      }
-      // An open space is a card, as the Changes panel: its header and tabs in one border
-      // (brighter in the space you are in). 4px around it, a 1px border inside that.
-      const inner = rowHeight() + (r.w.tabs?.length ?? 0) * 24 + 4;
-      sections.push({ r, top: y + 5, bottom: y + 5 + inner });
-      y += inner + 10;
-      return [v_flex().id(`space-card-${r.w.id}`).flex_none().my(4).rounded(10).bg(t.background).border_1()
-        .border_color(r.w.active ? t.input : t.border)
+      // Every space is a surface, the card fill on the sidebar with no border, the same
+      // folded or open: opening only adds its tabs under the header, so nothing above
+      // moves. 4px to the next one.
+      const inner = rowHeight() + (tabs.length ? (r.w.tabs?.length ?? 0) * 24 + 4 : 0);
+      sections.push({ r, top: y, bottom: y + inner });
+      y += inner + 4;
+      return [v_flex().id(`space-card-${r.w.id}`).flex_none().mb(4).rounded(10).bg(t.background)
         .child(this.row(r, t, ps)).children(tabs)];
     };
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
@@ -433,8 +437,8 @@ export default class Spaces extends View {
       .h(rowHeight({ tree }))
       .flex_none()
       .justify_center()
-      .rounded(8)
-      // Open, the active tab below says where you are: one highlight, not two.
+      .rounded(10)
+      // Folded, the row says you are in this space; open, its active tab does: one highlight.
       .when(on && !open, (el) => el.bg(t.selected))
       .when(!(on && !open), (el) => el.hover((s) => s.bg(t.hover)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
@@ -536,8 +540,9 @@ export default class Spaces extends View {
     const cur = [...this.sections].reverse().find((s) => s.top < y && s.bottom > y);
     if (!cur || !this.open.has(cur.r.w.id)) return null;
     const top = Math.min(0, cur.bottom - y - rowHeight());
-    return div().absolute().left(8).right(8).top(top).rounded(10).bg(t.background).border_1()
-      .border_color(cur.r.w.active ? t.input : t.border)
+    // The card's own fill, so it merges into the card below it; a quiet line under it.
+    return div().absolute().left(8).right(8).top(top).rounded_tl(10).rounded_tr(10).bg(t.background)
+      .border_b(1).border_color(divider(t))
       .child(this.row(cur.r, t, panes(), true));
   }
 
