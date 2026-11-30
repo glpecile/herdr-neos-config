@@ -146,15 +146,21 @@ export default class Tabs extends View {
     const panel = find(root, "panel"), body = find(root, "panel-body");
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
     this.syncPanel(space, panel, body, enabled);
+    // The Changes panel (neos-knight) shares its line counts; the button shows them after its label.
+    const lines = shared("changes.lines") ?? {};
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
+      const counts = id === "changes" && (lines.add > 0 || lines.del > 0);
       return h_flex().id(`panel-${id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
         .text_size(12).bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted)
         .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
         .on_click(() => {
           if (on) run("layout.hide", { id: "panel" });
           else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
-        }).child(svg(icon).size(14)).child(label);
+        }).child(svg(icon).size(14)).child(label)
+        .when(counts, el => el.child(h_flex().ml(2).gap(4).font_family("GeistMono NF").text_size(10.5).opacity(0.85)
+          .when(lines.add > 0, e => e.child(div().text_color(t.ansi2).child(`+${lines.add}`)))
+          .when(lines.del > 0, e => e.child(div().text_color(t.ansi1).child(`−${lines.del}`)))));
     };
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
