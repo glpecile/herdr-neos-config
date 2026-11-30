@@ -585,8 +585,13 @@ export default class Agents extends View {
     }
     const lineOf = (a) => {
       const term = byAddr.get(a.address);
+      // Needs you: the question it asks (agent.ask), else Herdr's word without its "answer:".
+      // Working: nothing, the line shows where it works. Else: the last line it said.
       // An absolute path reads as its last part: "Reading main.js", not the whole folder chain.
-      const msg = (term?.report?.msg || (a.status === "working" ? null : term?.labels?.["agent.last"]))?.replace(/(?<![^\s("'`])(?:[~.]*\/|[^\s/]+\/[^\s/]+\/)(?:[^\s/]+\/)*([^\s/]+)/g, "$1");
+      const said = a.status === "blocked" ? term?.labels?.["agent.ask"] || term?.report?.msg?.replace(/^answer:\s*/i, "")
+        : a.status === "working" ? null
+        : term?.labels?.["agent.last"] || term?.report?.msg;
+      const msg = said?.replace(/(?<![^\s("'`])(?:[~.]*\/|[^\s/]+\/[^\s/]+\/)(?:[^\s/]+\/)*([^\s/]+)/g, "$1");
       const branch = branchOf.get(a.pane);
       const f = folderOf(term);
       const g = owner.get(f)?.address === a.address ? this.git.get(f) : null;
