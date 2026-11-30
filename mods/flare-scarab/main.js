@@ -145,6 +145,7 @@ const SORTS = [
 ];
 const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
 const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
+const IDLE = 3;
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
 
 function duration(ms) {
@@ -173,6 +174,7 @@ export default class Agents extends View {
     this.migratingPins = new Set();
     this.jobs = new Map();
     this.git = new Map(); // folder -> { add, del, pr, prAt }
+    this.idleLimit = IDLE;
     cx.timer.every(30000, (cx) => cx.notify());
     if (checking()) return;
     this.readGit(cx);
@@ -297,6 +299,40 @@ export default class Agents extends View {
         .child(svg(`mods/workspace-chrome/${s.icon}.svg`).size(14).flex_none().text_color(t.muted))
         .child(div().flex_1().child(s.label))
         .when(s.id === on, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(14).flex_none().text_color(t.foreground)))));
+  }
+
+  // Under Idle, centered: IDLE more rows, all of them, or back to the first IDLE.
+  more(t, total) {
+    const button = (id, label, icon, limit) => h_flex()
+      .id(id)
+      .h(22)
+      .px(6)
+      .gap(4)
+      .items_center()
+      .rounded(6)
+      .text_size(11)
+      .text_color(t.dim)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_click((_e, cx) => {
+        this.idleLimit = limit;
+        cx.notify();
+      })
+      .when(Boolean(icon), (el) => el.child(svg(icon).size(11).flex_none()))
+      .child(label);
+    return h_flex()
+      .h(28)
+      .px(2)
+      .gap(2)
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .children(this.idleLimit >= total
+        ? [button("idle-less", "Show less", "icons/chevron-up.svg", IDLE)]
+        : [
+          button("idle-more", "Show more", "mods/workspace-chrome/chevron-down.svg", this.idleLimit + IDLE),
+          button("idle-all", `Show all ${total}`, null, Infinity),
+        ]);
   }
 
   peek(addr) {
@@ -659,9 +695,15 @@ export default class Agents extends View {
           .when(!byPriority && top && top !== "idle", (el) => el.child(this.status(t, { status: top }, true)))
           .child(svg("mods/workspace-chrome/chevron-right.svg").size(11).flex_none().text_color(t[g.status] ?? t.dim)));
     };
+    // Idle (priority view) shows IDLE rows at first; the focused agent always shows.
     const rows = collapsed
       ? list.flatMap(withKids)
-      : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
+      : groups.flatMap((g) => {
+        if (this.folded.has(g.id)) return [header(g)];
+        const capped = byPriority && g.id === `sec-${RANK.idle}` && g.members.length > IDLE;
+        const shown = capped ? g.members.filter((a, i) => i < this.idleLimit || a.focused) : g.members;
+        return [header(g), ...shown.flatMap(withKids), ...(capped ? [this.more(t, g.members.length)] : [])];
+      });
 
     return v_flex()
       .size_full()
