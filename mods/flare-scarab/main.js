@@ -162,6 +162,90 @@ function icon(p, size, color) {
   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
 }
 
+// compact: a ! for blocked where a header already says "Needs you".
+function statusMark(t, status, compact = false) {
+  if (status === "working") return svg("icons/neos-clock.svg").size(12).flex_none().text_color(t.working).spin(1600).mx(1);
+  if (status === "blocked" && compact) return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
+  if (status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child("Needs you");
+  // Idle: a ring; done: a dot.
+  if (status === "idle") return div().size(7).mx(3).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
+  return div().size(7).mx(3).flex_none().rounded(4).bg(status === "done" ? t.done : t.dim + "00");
+}
+
+// A row's second line: what the agent does now or said last (else its branch or folder),
+// its folder's diff and PR, its context fill. `d` comes from lineOf in render; `id` keeps ids unique.
+// The message and the fill come from claude/mods/usage-meter/hooks/herdr.ts.
+function infoLine(t, id, d) {
+  if (!d || (!d.msg && !d.place && !d.add && !d.del && !d.pr && !d.ctx)) return null;
+  const pr = d.pr;
+  const prColor = !pr ? t.dim
+    : pr.state === "MERGED" ? t.ansi5
+    : pr.state !== "OPEN" ? t.dim
+    : pr.ci === "failing" ? t.ansi1
+    : pr.ci === "running" ? t.working
+    : pr.review === "APPROVED" ? t.ansi2
+    : t.muted;
+  const diff = (d.add > 0 || d.del > 0) && h_flex()
+    .flex_none()
+    .gap(4)
+    .font_family(MONO)
+    .text_size(10.5)
+    .opacity(0.75)
+    .when(d.add > 0, (el) => el.child(div().text_color(t.ansi2).child(`+${d.add}`)))
+    .when(d.del > 0, (el) => el.child(div().text_color(t.ansi1).child(`−${d.del}`)));
+  const pill = pr && h_flex()
+    .id(`pr-${id}`)
+    .flex_none()
+    .h(15)
+    .px(4)
+    .items_center()
+    .rounded(4)
+    .border(1)
+    .border_color(prColor + "4d")
+    .bg(prColor + "1a")
+    .font_family(MONO)
+    .text_size(10)
+    .text_color(prColor)
+    .cursor_pointer()
+    .hover((s) => s.bg(prColor + "33"))
+    .tooltip(prTip(pr))
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      cx.open_url(pr.url);
+    })
+    .child(`#${pr.number}`);
+  // Under the status mark, so the bars of all rows make one column.
+  const meter = d.ctx > 0 && h_flex()
+    .id(`ctx-${id}`)
+    .w(14)
+    .h(16)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .tooltip(`Context ${d.ctx}% full`)
+    .child(div().w(12).h(3).rounded(2).bg(t.input)
+      .child(div().h_full().w(Math.max(2, Math.round((Math.min(d.ctx, 100) * 12) / 100))).rounded(2).bg(d.ctx >= 80 ? t.ansi1 : d.ctx >= 60 ? t.working : t.muted)));
+  return h_flex()
+    .pl(25)
+    .h(16)
+    .gap(8)
+    .items_center()
+    .text_size(11)
+    .text_color(d.idle ? t.dim : t.muted)
+    .child(d.msg
+      ? div().id(`msg-${id}`).flex_1().min_w(0).truncate().tooltip(d.msg).child(d.msg)
+      : h_flex().flex_1().min_w(0).gap(4).items_center().text_color(t.dim)
+        .when(Boolean(d.place), (el) => el
+          .child(svg(`mods/workspace-chrome/${d.branch ? "git-branch" : "folder"}.svg`).size(11).flex_none())
+          .child(div().min_w(0).truncate().font_family(MONO).text_size(10.5).child(d.place))))
+    .child(h_flex().flex_none().gap(8).items_center().children([diff, pill, meter].filter(Boolean)));
+}
+
+// Mods share one VM, not files: the picker (aqua-dolphin) draws its agent rows with these
+// parts and the line data the panel last built.
+const LINES = Symbol.for("neos.agentLines");
+globalThis[Symbol.for("neos.agentRow")] = { icon, statusMark, infoLine, duration, MONO };
+
 export default class Agents extends View {
   init(_props, cx) {
     if (props()?.sortMenu) return;
@@ -405,15 +489,8 @@ export default class Agents extends View {
       .child(div().flex_none().ml(6).text_size(11).text_color(t.dim).child(duration(now - j.since)));
   }
 
-  // compact: a ! for blocked where a header already says "Needs you".
   status(t, a, compact = false) {
-    const color = t[a.status] ?? t.dim;
-    if (a.status === "working") return svg("icons/neos-clock.svg").size(12).flex_none().text_color(t.working).spin(1600).mx(1);
-    if (a.status === "blocked" && compact) return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
-    if (a.status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child("Needs you");
-    // Idle: a ring; done: a dot.
-    if (a.status === "idle") return div().size(7).mx(3).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
-    return div().size(7).mx(3).flex_none().rounded(4).bg(a.status === "done" ? color : t.dim + "00");
+    return statusMark(t, a.status, compact);
   }
 
   render(cx) {
@@ -506,79 +583,22 @@ export default class Agents extends View {
       const edited = Boolean(term?.labels?.["agent.folder"]);
       if (f && (!owner.has(f) || (edited && !owner.get(f).edited))) owner.set(f, { address: a.address, edited });
     }
-    const info = (a) => {
+    const lineOf = (a) => {
       const term = byAddr.get(a.address);
       // An absolute path reads as its last part: "Reading main.js", not the whole folder chain.
       const msg = (term?.report?.msg || (a.status === "working" ? null : term?.labels?.["agent.last"]))?.replace(/(?<![^\s("'`])(?:[~.]*\/|[^\s/]+\/[^\s/]+\/)(?:[^\s/]+\/)*([^\s/]+)/g, "$1");
       const branch = branchOf.get(a.pane);
       const f = folderOf(term);
       const g = owner.get(f)?.address === a.address ? this.git.get(f) : null;
-      const pr = g?.pr;
-      const ctx = Number(term?.labels?.["agent.context"]) || 0;
-      const place = branch || f?.split("/").pop();
-      if (!msg && !place && !g?.add && !g?.del && !pr && !ctx) return null;
-      const prColor = !pr ? t.dim
-        : pr.state === "MERGED" ? t.ansi5
-        : pr.state !== "OPEN" ? t.dim
-        : pr.ci === "failing" ? t.ansi1
-        : pr.ci === "running" ? t.working
-        : pr.review === "APPROVED" ? t.ansi2
-        : t.muted;
-      const diff = (g?.add > 0 || g?.del > 0) && h_flex()
-        .flex_none()
-        .gap(4)
-        .font_family(MONO)
-        .text_size(10.5)
-        .opacity(0.75)
-        .when(g.add > 0, (el) => el.child(div().text_color(t.ansi2).child(`+${g.add}`)))
-        .when(g.del > 0, (el) => el.child(div().text_color(t.ansi1).child(`−${g.del}`)));
-      const pill = pr && h_flex()
-        .id(`pr-${a.address}`)
-        .flex_none()
-        .h(15)
-        .px(4)
-        .items_center()
-        .rounded(4)
-        .border(1)
-        .border_color(prColor + "4d")
-        .bg(prColor + "1a")
-        .font_family(MONO)
-        .text_size(10)
-        .text_color(prColor)
-        .cursor_pointer()
-        .hover((s) => s.bg(prColor + "33"))
-        .tooltip(prTip(pr))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          cx.open_url(pr.url);
-        })
-        .child(`#${pr.number}`);
-      // Under the status mark, so the bars of all rows make one column.
-      const meter = ctx > 0 && h_flex()
-        .id(`ctx-${a.address}`)
-        .w(14)
-        .h(16)
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .tooltip(`Context ${ctx}% full`)
-        .child(div().w(12).h(3).rounded(2).bg(t.input)
-          .child(div().h_full().w(Math.max(2, Math.round((Math.min(ctx, 100) * 12) / 100))).rounded(2).bg(ctx >= 80 ? t.ansi1 : ctx >= 60 ? t.working : t.muted)));
-      return h_flex()
-        .pl(25)
-        .h(16)
-        .gap(8)
-        .items_center()
-        .text_size(11)
-        .text_color(a.status === "idle" ? t.dim : t.muted)
-        .child(msg
-          ? div().id(`msg-${a.address}`).flex_1().min_w(0).truncate().tooltip(msg).child(msg)
-          : h_flex().flex_1().min_w(0).gap(4).items_center().text_color(t.dim)
-            .when(Boolean(place), (el) => el
-              .child(svg(`mods/workspace-chrome/${branch ? "git-branch" : "folder"}.svg`).size(11).flex_none())
-              .child(div().min_w(0).truncate().font_family(MONO).text_size(10.5).child(place))))
-        .child(h_flex().flex_none().gap(8).items_center().children([diff, pill, meter].filter(Boolean)));
+      return {
+        msg, place: branch || f?.split("/").pop(), branch: Boolean(branch),
+        add: g?.add ?? 0, del: g?.del ?? 0, pr: g?.pr ?? null,
+        ctx: Number(term?.labels?.["agent.context"]) || 0, idle: a.status === "idle", since: this.since(a),
+      };
     };
+    const lines = new Map(list.map((a) => [a.address, lineOf(a)]));
+    globalThis[LINES] = lines;
+    const info = (a) => infoLine(t, a.address, lines.get(a.address));
 
     const row = (a, i, subs = []) => {
       const pic = icon(a.program, 16, t.foreground);

@@ -19,6 +19,12 @@ const withShell = (list) => {
 const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
 const PICK = new Set(["agent", "ctx", "new", "space"]);
 
+// The Agents panel (flare-scarab) puts its row parts and each agent's line data on
+// globalThis; without the panel, agent rows stay one line.
+const KIT = () => globalThis[Symbol.for("neos.agentRow")];
+const lineOf = (a) => globalThis[Symbol.for("neos.agentLines")]?.get(a.address);
+const hasLine = (d) => Boolean(d && (d.msg || d.place || d.add || d.del || d.pr || d.ctx));
+
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
 
 // Space colors, kept by space id in shared "space.colors": a theme
@@ -103,7 +109,7 @@ export default class Picker extends View {
       const rank = RANK[a.status] ?? 0;
       if (sec?.rank !== rank) out.push((sec = { kind: "sec", rank, status: a.status, count: 0 }));
       sec.count++;
-      out.push({ kind: "agent", a });
+      out.push({ kind: "agent", a, h: KIT() && hasLine(lineOf(a)) ? 50 : 32 });
     }
     const listed = groups.filter((p) => p.ctxs.length);
     const add = (p) => {
@@ -146,9 +152,10 @@ export default class Picker extends View {
     // y. Scrolling moves the strip only as far as it takes to keep the selected
     // row in view, so the arrows can't run the selection off the list.
     const H = { sec: 29, agent: 32, head: 29, earlier: 35, new: 36, ctx: 32, space: 32 };
+    const hOf = (r) => r.h ?? H[r.kind] ?? 32;
     const tops = [];
     let y = 0;
-    rows.forEach((r) => { tops.push(y); y += H[r.kind] ?? 32; });
+    rows.forEach((r) => { tops.push(y); y += hOf(r); });
     const total = y;
     const height = Math.min(320, this.listHeight ?? 320);
     const fixed = total > height;
@@ -157,13 +164,13 @@ export default class Picker extends View {
     const si = rows.indexOf(sel);
     if (si >= 0) {
       if (tops[si] < this.scroll) this.scroll = tops[si];
-      if (tops[si] + (H[sel.kind] ?? 32) > this.scroll + height) this.scroll = tops[si] + (H[sel.kind] ?? 32) - height;
+      if (tops[si] + hOf(sel) > this.scroll + height) this.scroll = tops[si] + hOf(sel) - height;
     }
     const place = (el, i) =>
       fixed
-        ? el.absolute().left(0).right(0).top(tops[i] - this.scroll).bottom(height - (tops[i] + (H[rows[i].kind] ?? 32) - this.scroll))
+        ? el.absolute().left(0).right(0).top(tops[i] - this.scroll).bottom(height - (tops[i] + hOf(rows[i]) - this.scroll))
         : el;
-    const visible = (i) => !fixed || (tops[i] + (H[rows[i].kind] ?? 32) > this.scroll && tops[i] < this.scroll + height);
+    const visible = (i) => !fixed || (tops[i] + hOf(rows[i]) > this.scroll && tops[i] < this.scroll + height);
 
     const row = (r) => {
       if (r.kind === "head") {
@@ -229,6 +236,32 @@ export default class Picker extends View {
           .on_click(() => this.go(r))
           .child(div().w(12).child("+"))
           .child(label);
+      }
+      const kit = KIT();
+      if (r.kind === "agent" && kit) {
+        const a = r.a;
+        const d = lineOf(a);
+        const pic = kit.icon(a.program, 16, t.foreground);
+        return v_flex()
+          .id(`pk-ag-${a.address}`)
+          .mx(4)
+          .px(10)
+          .h(r.h)
+          .gap(1)
+          .justify_center()
+          .rounded(7)
+          .cursor_pointer()
+          .when(on, (el) => el.bg(t.hover))
+          .hover((s) => s.bg(t.hover))
+          .on_click(() => this.go(r))
+          .child(h_flex().h(20).gap(9).items_center()
+            .when(Boolean(pic), (el) => el.child(pic))
+            .child(h_flex().flex_1().min_w(0).gap(5).items_center()
+              .child(div().min_w(0).max_w(260).truncate().text_color(a.status === "idle" && !on ? t.muted : t.foreground).when(a.focused, (x) => x.font_semibold()).child(a.space_name))
+              .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${a.tab_name}`)))
+            .when(Boolean(d?.since), (el) => el.child(div().flex_none().font_family(kit.MONO).text_size(10.5).text_color(a.status === "idle" ? t.dim : t[a.status] ?? t.dim).child(kit.duration(Date.now() - d.since))))
+            .child(kit.statusMark(t, a.status, true)))
+          .when(r.h > 32, (el) => el.child(kit.infoLine(t, `pk-${a.address}`, d)));
       }
       if (r.kind === "agent") {
         const a = r.a;
@@ -316,7 +349,7 @@ export default class Picker extends View {
               this.scroll = Math.max(0, Math.min(this.scroll - e.delta.y, maxScroll));
               // The selection follows the wheel, so the next frame doesn't scroll back to it.
               while (this.at < pickable.length - 1 && tops[rows.indexOf(pickable[this.at])] < this.scroll) this.at++;
-              while (this.at > 0 && tops[rows.indexOf(pickable[this.at])] + (H[pickable[this.at].kind] ?? 32) > this.scroll + height) this.at--;
+              while (this.at > 0 && tops[rows.indexOf(pickable[this.at])] + hOf(pickable[this.at]) > this.scroll + height) this.at--;
               cx.notify();
             }))
           .children(rows.map((r, i) => (visible(i) ? place(row(r), i) : null)).filter(Boolean)),
