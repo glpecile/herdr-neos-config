@@ -529,7 +529,7 @@ export default class Spaces extends View {
             .child(h_flex().flex_none().max_w(140).gap(3).items_center().font_family(MONO).text_size(10).text_color(t.dim)
               .child(svg("mods/workspace-chrome/folder.svg").size(10).flex_none())
               .when(Boolean(cwd), (b) => b.child(div().min_w(0).truncate().child(leafOf(cwd))))
-              .when(Boolean(g?.branch), (b) => b.child(div().flex_none().opacity(0.8).child(`@${g.branch}`))))
+              .when(Boolean(g?.branch), (b) => b.child(div().min_w(0).truncate().opacity(0.8).child(`@${g.branch}`))))
             .children(g ? arrows(g, t) : []));
       }),
       div().h(4).flex_none(),
