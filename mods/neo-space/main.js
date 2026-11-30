@@ -1,11 +1,14 @@
-// Workspace spaces: stable colored avatars, worktrees under their checkout,
-// grouped by machine when more than one is known. After a space's name, the repo
-// its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
-// switch, right-click for its menu, drag to reorder, chevron to list its tabs, each with its own ahead/behind.
+// Workspace spaces as a map: where each space and tab lives, in order. A bar on top
+// says where you are (space / tab and its folder). A space is a colored square and
+// its name; folded, its start folder and tab count; open, its path and branch, then
+// its tabs along one guide, each naming its folder only when it isn't the space's.
+// Worktrees sit under their checkout, machines get a header once one isn't this
+// computer. Agent state lives in the agents list, not here. Click to switch,
+// right-click for its menu, drag to reorder, chevron to list its tabs.
 
-import { View, div, image, svg, Background, PathBuilder } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
+import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, home } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -25,7 +28,7 @@ function place(s, ps) {
   const tabs = new Set((s.tabs ?? []).map((c) => c.id));
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
-const rowHeight = ({ tree }) => (tree ? 28 : 30);
+const rowHeight = () => 26;
 // A tab's program, as the tab bar picks it: its agent, else its first pane's.
 const programOf = (tab, ps) => ps.find((p) => p.tab === tab.id && p.program?.agent)?.program ?? ps.find((p) => p.tab === tab.id)?.program;
 // A tab's label, as the tab bar shows it: its name, or its program's for an unnamed tab.
@@ -49,13 +52,35 @@ const FALLBACK = 60000;
 // that draws space avatars): one strong color per hue, light and dark alike.
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
 
-// An avatar tile: a rounded square, light at the top left, fading to the bottom right.
-const r = "28%", far = "72%";
-const TILE = PathBuilder.fill().move_to(r, 0).line_to(far, 0).arc_to(r, r, 0, false, true, "100%", r).line_to("100%", far)
-  .arc_to(r, r, 0, false, true, far, "100%").line_to(r, "100%").arc_to(r, r, 0, false, true, 0, far).line_to(0, r)
-  .arc_to(r, r, 0, false, true, r, 0).close().build();
-const mix = (hex, k) => "#" + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k) + 255 * k).toString(16).padStart(2, "0")).join("");
-const tileBg = (fill) => Background.linear_gradient(135, mix(fill, 0.3), fill.slice(0, 7) + "26").color_space("oklab");
+const fillOf = (t, w) => {
+  const c = (shared("space.colors") ?? {})[w.id] ?? "ansi6";
+  return c.startsWith("#") ? c : (MARK[c] ?? t[c]);
+};
+const square = (t, w) => div().size(8).rounded(2).flex_none().bg(fillOf(t, w));
+
+// Paths and counts in the terminal's font, as in the Agents panel.
+const MONO = "GeistMono NF";
+const tilde = (path) => {
+  const h = home();
+  return h && path && (path === h || path.startsWith(h + "/")) ? "~" + path.slice(h.length) : path ?? "";
+};
+const leafOf = (path) => (tilde(path) === "~" ? "~" : base(path ?? ""));
+
+// A folder as "~ › Developer › herdr-neos-config" (the last part brighter, at most the last
+// three parts), then its branch.
+function crumbs(t, path, branch) {
+  const full = tilde(path);
+  let parts = full.split("/").filter(Boolean);
+  if (full.startsWith("/") && parts.length) parts[0] = "/" + parts[0];
+  if (parts.length > 3) parts = ["…", ...parts.slice(-3)];
+  return h_flex().min_w(0).items_center().overflow_hidden().font_family(MONO).text_size(10.5).text_color(t.dim)
+    .children(parts.flatMap((p, i) => [
+      ...(i ? [div().flex_none().px(3).opacity(0.6).child("›")] : []),
+      div().flex_none().when(i === parts.length - 1, (d) => d.text_color(t.muted)).child(p),
+    ]))
+    .when(Boolean(branch), (el) => el.child(h_flex().min_w(0).ml(8).gap(3).items_center()
+      .child(svg("mods/workspace-chrome/git-branch.svg").size(10).flex_none()).child(div().min_w(0).truncate().child(branch))));
+}
 
 // A space speaks up only when something in it needs you.
 export function glyph(status) {
@@ -374,27 +399,6 @@ export default class Spaces extends View {
     });
   }
 
-  // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". The repo or
-  // branch goes when the name already says it (a worktree is named after its branch),
-  // and master/main go: nearly every space is on one.
-  gitTail(g, tree, name, t) {
-    const raw = g.branch ?? "detached";
-    const same = (a) => a.toLowerCase() === name.toLowerCase();
-    const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
-    const repo = tree || same(g.name) ? "" : g.name;
-    const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
-    return h_flex()
-      .flex_1()
-      .min_w(0)
-      .gap(5)
-      .justify_end()
-      .items_center()
-      .text_size(11.5)
-      .text_color(t.dim)
-      .when(Boolean(where), (el) => el.child(div().min_w(0).truncate().child(where)))
-      .children(arrows(g, t));
-  }
-
   // A space's ahead/behind: its tabs' summed, each repo and branch once.
   total(w, ps) {
     const seen = new Map();
@@ -409,10 +413,10 @@ export default class Spaces extends View {
   row({ w, i, g, tree }, t, ps) {
     const sum = this.total(w, ps);
     const on = w.active;
+    const open = this.open.has(w.id);
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
-    const colors = shared("space.colors") ?? {};
-    const color = colors[w.id] ?? "ansi6";
-    const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
+    // A worktree space says its branch; any other space its start folder.
+    const leaf = (tree && g?.branch) || leafOf(place(w, ps));
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
@@ -455,20 +459,20 @@ export default class Spaces extends View {
       .on_mouse_down("right", () => this.menu(w))
       .child(
         h_flex()
-          .gap(9)
+          .gap(7)
           .items_center()
-          .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).text_color(t.dim)))
-          .when(!tree, el => el.child(h_flex().id(`space-tile-${w.id}`).relative().size(18).flex_none().cursor_pointer()
+          .when(Boolean(tree), (el) => el.pl(18))
+          .child(h_flex().id(`space-fold-${w.id}`).size(14).flex_none().items_center().justify_center().rounded(4).text_color(t.dim)
+            .hover((s) => s.text_color(t.foreground))
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_click((_e, cx) => { cx.stop_propagation(); this.toggle(w.id); cx.notify(); })
-            .items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(globalThis.window.paint_path(TILE, tileBg(fill)).absolute().size_full()).child(div().relative().child(w.name.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? "?"))))
-          .child(div().flex_shrink(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
-          .child(g ? this.gitTail({ ...g, ...sum }, tree, w.name, t) : h_flex().flex_1().gap(5).justify_end().items_center().children(arrows(sum, t)))
-          .child(h_flex().id(`space-fold-${w.id}`).flex_none().h(18).px(3).gap(3).items_center().rounded(4).text_size(11).text_color(t.dim).hover((s) => s.text_color(t.foreground))
-            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .on_click((_e, cx) => { cx.stop_propagation(); this.toggle(w.id); cx.notify(); })
-            .child(svg(`mods/workspace-chrome/chevron-${this.open.has(w.id) ? "down" : "right"}.svg`).size(11).flex_none())
-            .when(!this.open.has(w.id), (el) => el.child(String(w.tabs?.length ?? 0)))),
+            .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11)))
+          .child(tree ? svg("mods/workspace-chrome/branch.svg").size(11).flex_none().text_color(t.dim) : square(t, w))
+          .child(div().flex_1().min_w(0).truncate().font_medium().text_color(on ? t.foreground : t.muted).child(w.name))
+          .children(arrows(sum, t))
+          .when(!open, (el) => el
+            .child(div().flex_none().max_w(110).truncate().font_family(MONO).text_size(10).text_color(t.dim).child(leaf))
+            .child(div().flex_none().min_w(10).text_right().font_family(MONO).text_size(10).text_color(t.dim).child(String(w.tabs?.length ?? 0)))),
       );
   }
 
@@ -478,28 +482,57 @@ export default class Spaces extends View {
     localStorage.setItem("spaces.open", JSON.stringify([...this.open].filter((s) => ids.has(s))));
   }
 
-  // An open space's tabs, under its name; a click shows that tab.
+  // An open space: its path and branch under its name, then its tabs along one guide
+  // (brighter in the space you are in). A tab names its folder (and branch) only when
+  // it isn't the space's. A click shows that tab.
   tabRows({ w, tree }, ps, t) {
     if (!this.open.has(w.id)) return [];
     const tabs = w.tabs ?? [];
-    const x = tree ? 36 : 16;
-    return tabs.map((tab, n) => {
-      const on = w.active && tab.active;
-      const prog = programOf(tab, ps);
-      const g = this.git[tabWhere(w, tab, ps)];
-      const mark = prog?.icon && (prog.tint ? svg(prog.icon).size(13).flex_none().text_color(t.muted) : image(prog.icon).w(13).h(13).flex_none());
-      const last = n === tabs.length - 1;
-      return h_flex().id(`space-tab-${tab.id}`).relative().h(26).flex_none().pl(tree ? 52 : 35).pr(34).gap(7).items_center().rounded(7)
-        .child(div().absolute().left(x).top(0).w(1).bg(t.border).when(last, (l) => l.h(13)).when(!last, (l) => l.bottom(0)))
-        .child(div().absolute().left(x).top(13).w(tree ? 10 : 13).h(1).bg(t.border))
-        .text_size(12.5).text_color(on ? t.foreground : t.muted)
-        .when(on, (el) => el.bg(t.hover))
-        .hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .on_click(() => { run("space.select", { id: w.id }); run("tab.select", { id: tab.id }); })
-        .when(Boolean(mark), (el) => el.child(mark))
-        .child(div().flex_1().min_w(0).truncate().child(tabName(tab, prog)))
-        .children(g ? arrows(g, t) : []);
-    });
+    const start = place(w, ps);
+    const startGit = this.git[where(w, ps)];
+    const guide = tree ? 33 : 15; // under the chevron
+    return [
+      h_flex().h(18).flex_none().pl(guide + 29).pr(8).items_center().child(crumbs(t, start, startGit?.branch)),
+      v_flex().flex_none().ml(guide).mb(4).pl(6).border_l(1).border_color(w.active ? t.dim : t.border)
+        .children(tabs.map((tab) => {
+          const on = w.active && tab.active;
+          const prog = programOf(tab, ps);
+          const cwd = ps.find((p) => p.tab === tab.id && p.cwd)?.cwd;
+          const g = this.git[tabWhere(w, tab, ps)];
+          const away = cwd && cwd !== start;
+          const otherBranch = g?.branch && g.branch !== startGit?.branch;
+          const mark = prog?.icon && (prog.tint ? svg(prog.icon).size(13).flex_none().text_color(t.muted) : image(prog.icon).w(13).h(13).flex_none());
+          return h_flex().id(`space-tab-${tab.id}`).h(24).flex_none().px(6).gap(7).items_center().rounded(6)
+            .text_size(12).text_color(on ? t.foreground : t.muted)
+            .when(on, (el) => el.bg(t.selected))
+            .hover((s) => s.bg(t.hover).text_color(t.foreground))
+            .on_click(() => { run("space.select", { id: w.id }); run("tab.select", { id: tab.id }); })
+            .when(Boolean(mark), (el) => el.child(mark))
+            .child(div().flex_1().min_w(0).truncate().child(tabName(tab, prog)))
+            .when(Boolean(away || otherBranch), (el) => el.child(h_flex().flex_none().max_w(140).gap(3).items_center().font_family(MONO).text_size(10).text_color(t.dim)
+              .child(svg("mods/workspace-chrome/folder.svg").size(10).flex_none())
+              .child(div().min_w(0).truncate().child(leafOf(cwd ?? start)))
+              .when(Boolean(otherBranch), (b) => b.child(div().flex_none().opacity(0.8).child(`@${g.branch}`)))))
+            .children(g ? arrows(g, t) : []);
+        })),
+    ];
+  }
+
+  // Where you are: the space and tab in front, and that tab's folder and branch.
+  here(t) {
+    const ps = panes();
+    const w = spaces().find((s) => s.active);
+    const tab = w?.tabs?.find((x) => x.active);
+    if (!tab) return null;
+    const p = ps.find((x) => x.tab === tab.id && x.focused && x.cwd) ?? ps.find((x) => x.tab === tab.id && x.cwd);
+    const g = p && this.git[JSON.stringify([w.machine ?? null, p.cwd])];
+    return v_flex().flex_none().mx(8).mb(6).px(10).py(7).gap(3).rounded(8).bg(t.raised).border_1().border_color(t.border)
+      .child(h_flex().min_w(0).gap(6).items_center().text_size(12).text_color(t.foreground)
+        .child(square(t, w))
+        .child(div().flex_none().max_w(140).truncate().font_medium().child(w.name))
+        .child(div().flex_none().text_color(t.dim).child("/"))
+        .child(div().min_w(0).truncate().font_medium().child(tabName(tab, programOf(tab, ps)))))
+      .when(Boolean(p?.cwd), (el) => el.child(div().pl(14).child(crumbs(t, p.cwd, g?.branch))));
   }
 
   compact({ w, i }, t) {
@@ -536,6 +569,7 @@ export default class Spaces extends View {
         .when(!collapsed, el => el.child("Spaces"))
         .child(div().id("space-new").size(22).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
           .on_click(() => run("space.new")).child(svg("mods/workspace-chrome/plus.svg").size(14))))
+      .when(!collapsed, (el) => el.children([this.here(t)].filter(Boolean)))
       .child(v_flex().flex_1().min_h(0).px(8).pb(6).overflow_y_scrollbar().mode("always")
         .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
         .children(this.grouped(t, collapsed)));
