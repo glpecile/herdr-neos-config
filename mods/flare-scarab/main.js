@@ -227,17 +227,15 @@ function infoLine(t, id, d) {
     .when(d.add > 0, (el) => el.child(div().text_color(t.ansi2).child(`+${d.add}`)))
     .when(d.del > 0, (el) => el.child(div().text_color(t.ansi1).child(`−${d.del}`)));
   const pill = pr && prPill(t, id, pr);
-  // Under the status mark, so the bars of all rows make one column.
-  const meter = d.ctx > 0 && h_flex()
+  // The context fill as a number at the line's end: muted, yellow from 60%, red from 80%.
+  const meter = d.ctx > 0 && div()
     .id(`ctx-${id}`)
-    .w(14)
-    .h(16)
     .flex_none()
-    .items_center()
-    .justify_center()
+    .font_family(MONO)
+    .text_size(10.5)
+    .text_color(d.ctx >= 80 ? t.ansi1 : d.ctx >= 60 ? t.working : t.muted)
     .tooltip(`Context ${d.ctx}% full`)
-    .child(div().w(12).h(3).rounded(2).bg(t.input)
-      .child(div().h_full().w(Math.max(2, Math.round((Math.min(d.ctx, 100) * 12) / 100))).rounded(2).bg(d.ctx >= 80 ? t.ansi1 : d.ctx >= 60 ? t.working : t.muted)));
+    .child(`${d.ctx}%`);
   return h_flex()
     .pl(25)
     .h(16)
