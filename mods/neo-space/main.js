@@ -1,13 +1,13 @@
-// Workspace spaces as a map: where each space and tab lives, in order. A bar on top
-// says where you are (space / tab and its folder). A space is a colored square and
-// its name; folded, its start folder and tab count; open, its path and branch, then
-// its tabs along one guide, each naming its folder only when it isn't the space's.
+// Workspace spaces as a map: where each space and tab lives, in order. A space is a
+// colored square and its name; folded, its start folder and tab count; open, its
+// path and branch, then its tabs along one guide, each naming its folder only when it
+// isn't the space's. An open space's header sticks to the top while its tabs scroll by.
 // Worktrees sit under their checkout, machines get a header once one isn't this
 // computer. Agent state lives in the agents list, not here. Click to switch,
 // right-click for its menu, drag to reorder, chevron to list its tabs.
 
 import { View, div, image, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, home } from "herdr";
 
 function find(node, id) {
@@ -112,6 +112,8 @@ export default class Spaces extends View {
     for (const state of Object.values(this.reconnecting)) state.busy = false;
     this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
     this.open = new Set(JSON.parse(localStorage.getItem("spaces.open") ?? "[]")); // spaces showing their tabs
+    this.scroll = ScrollHandle.new();
+    this.sections = []; // each drawn space: { r, top, bottom } in list px, for the sticky header
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => this.refreshMachines(cx));
     // `git status` walks the whole tree, on another machine a process there:
@@ -352,7 +354,18 @@ export default class Spaces extends View {
   grouped(t, collapsed) {
     const rows = this.ordered();
     const ps = collapsed ? [] : panes();
-    const draw = (r) => (collapsed ? [this.compact(r, t)] : [this.row(r, t, ps), ...this.tabRows(r, ps, t)]);
+    // Heights as drawn below, so the sticky header knows where each space starts and ends.
+    const sections = [];
+    let y = 0;
+    this.sections = sections;
+    const draw = (r) => {
+      if (collapsed) return [this.compact(r, t)];
+      const tabs = this.tabRows(r, ps, t);
+      const h = rowHeight() + (tabs.length ? 18 + (r.w.tabs?.length ?? 0) * 24 + 4 : 0);
+      sections.push({ r, top: y, bottom: y + h });
+      y += h;
+      return [this.row(r, t, ps), ...tabs];
+    };
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
     const loading = m => {
       const layout = machines().find(k => k.name === m)?.layout;
@@ -390,12 +403,15 @@ export default class Spaces extends View {
             .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
           .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
           .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
+      y += 26;
       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(8).gap(7).items_center().rounded(7)
         .text_size(12).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
         .on_click(() => run("space.new", { machine: m ?? "" }))
         .child(svg("mods/workspace-chrome/plus.svg").size(12)).when(!collapsed, el => el.child("New space there"));
       if (!collapsed && rebuilt) return [head];
-      return [head, ...(folded ? [] : mine.length ? mine.flatMap(draw) : [loading(m) ? loadingRow(m) : empty])];
+      if (folded) return [head];
+      if (!mine.length) y += 28;
+      return [head, ...(mine.length ? mine.flatMap(draw) : [loading(m) ? loadingRow(m) : empty])];
     });
   }
 
@@ -410,7 +426,9 @@ export default class Spaces extends View {
     return { ahead: sum("ahead"), behind: sum("behind") };
   }
 
-  row({ w, i, g, tree }, t, ps) {
+  // sticky: the copy pinned on top of the list while its space scrolls by.
+  row({ w, i, g, tree }, t, ps, sticky = false) {
+    const id = sticky ? "space-sticky" : "space";
     const sum = this.total(w, ps);
     const on = w.active;
     const open = this.open.has(w.id);
@@ -419,7 +437,7 @@ export default class Spaces extends View {
     const leaf = (tree && g?.branch) || leafOf(place(w, ps));
     return v_flex()
       .relative()
-      .id(`space-${w.id}`)
+      .id(`${id}-${w.id}`)
       .px(8)
       .h(rowHeight({ tree }))
       .flex_none()
@@ -462,7 +480,7 @@ export default class Spaces extends View {
           .gap(7)
           .items_center()
           .when(Boolean(tree), (el) => el.pl(18))
-          .child(h_flex().id(`space-fold-${w.id}`).size(14).flex_none().items_center().justify_center().rounded(4).text_color(t.dim)
+          .child(h_flex().id(`${id}-fold-${w.id}`).size(14).flex_none().items_center().justify_center().rounded(4).text_color(t.dim)
             .hover((s) => s.text_color(t.foreground))
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_click((_e, cx) => { cx.stop_propagation(); this.toggle(w.id); cx.notify(); })
@@ -518,21 +536,16 @@ export default class Spaces extends View {
     ];
   }
 
-  // Where you are: the space and tab in front, and that tab's folder and branch.
-  here(t) {
-    const ps = panes();
-    const w = spaces().find((s) => s.active);
-    const tab = w?.tabs?.find((x) => x.active);
-    if (!tab) return null;
-    const p = ps.find((x) => x.tab === tab.id && x.focused && x.cwd) ?? ps.find((x) => x.tab === tab.id && x.cwd);
-    const g = p && this.git[JSON.stringify([w.machine ?? null, p.cwd])];
-    return v_flex().flex_none().mx(8).mb(6).px(10).py(7).gap(3).rounded(8).bg(t.raised).border_1().border_color(t.border)
-      .child(h_flex().min_w(0).gap(6).items_center().text_size(12).text_color(t.foreground)
-        .child(square(t, w))
-        .child(div().flex_none().max_w(140).truncate().font_medium().child(w.name))
-        .child(div().flex_none().text_color(t.dim).child("/"))
-        .child(div().min_w(0).truncate().font_medium().child(tabName(tab, programOf(tab, ps)))))
-      .when(Boolean(p?.cwd), (el) => el.child(div().pl(14).child(crumbs(t, p.cwd, g?.branch))));
+  // The open space whose header has scrolled past the top stays pinned there until
+  // its last tab leaves, when the next space's header pushes it up (as in Slack).
+  sticky(t) {
+    const y = this.scroll.offset().y;
+    if (y <= 0) return null;
+    const cur = [...this.sections].reverse().find((s) => s.top < y && s.bottom > y);
+    if (!cur || !this.open.has(cur.r.w.id)) return null;
+    const top = Math.min(0, cur.bottom - y - rowHeight());
+    return div().absolute().left(8).right(8).top(top).bg(t.chrome).border_b(1).border_color(t.border)
+      .child(this.row(cur.r, t, panes(), true));
   }
 
   compact({ w, i }, t) {
@@ -569,9 +582,15 @@ export default class Spaces extends View {
         .when(!collapsed, el => el.child("Spaces"))
         .child(div().id("space-new").size(22).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
           .on_click(() => run("space.new")).child(svg("mods/workspace-chrome/plus.svg").size(14))))
-      .when(!collapsed, (el) => el.children([this.here(t)].filter(Boolean)))
-      .child(v_flex().flex_1().min_h(0).px(8).pb(6).overflow_y_scrollbar().mode("always")
-        .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
-        .children(this.grouped(t, collapsed)));
+      .child(div().flex_1().min_h(0).relative().overflow_hidden()
+        .child(v_flex().id("space-list").size_full().px(8).pb(6).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
+          // The offset settles after the wheel event's frame: look again a frame later.
+          .on_scroll_wheel((_e, cx) => {
+            cx.notify();
+            cx.spawn(async (cx) => { await cx.sleep(16); cx.notify(); });
+          })
+          .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
+          .children(this.grouped(t, collapsed)))
+        .children([collapsed ? null : this.sticky(t)].filter(Boolean)));
   }
 }
