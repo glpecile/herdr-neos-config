@@ -327,12 +327,13 @@ export default class Agents extends View {
       .flex_none()
       .items_center()
       .justify_center()
-      .children(this.idleLimit >= total
-        ? [button("idle-less", "Show less", "icons/chevron-up.svg", IDLE)]
-        : [
+      .children([
+        ...(this.idleLimit < total ? [
           button("idle-more", "Show more", "mods/workspace-chrome/chevron-down.svg", this.idleLimit + IDLE),
           button("idle-all", `Show all ${total}`, null, Infinity),
-        ]);
+        ] : []),
+        ...(this.idleLimit > IDLE ? [button("idle-less", "Show less", "icons/chevron-up.svg", IDLE)] : []),
+      ]);
   }
 
   peek(addr) {
