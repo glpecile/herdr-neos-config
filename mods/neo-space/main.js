@@ -590,7 +590,7 @@ export default class Spaces extends View {
         .child(div().id("space-new").size(22).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
           .on_click(() => run("space.new")).child(svg("mods/workspace-chrome/plus.svg").size(14))))
       .child(div().flex_1().min_h(0).relative().overflow_hidden()
-        .child(v_flex().id("space-list").size_full().px(8).pb(6).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
+        .child(v_flex().id("space-list").size_full().px(8).pb(6).overflow_y_scrollbar().mode("scrolling").track_scroll(this.scroll)
           // The offset settles after the wheel event's frame: look again a frame later.
           .on_scroll_wheel((_e, cx) => {
             cx.notify();
