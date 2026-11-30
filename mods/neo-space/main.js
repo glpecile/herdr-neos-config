@@ -1,5 +1,5 @@
 // Workspace spaces, in order, and where each tab lives. A space groups work, not a
-// folder: it is a colored square and its name, folded with its tab count. Open, its
+// folder: it is its name, folded with its tab count. Open, its
 // tabs hang from a tree line, each with its folder and branch. An open space's header
 // sticks to the top while its tabs scroll by.
 // Worktrees sit under their checkout, machines get a header once one isn't this
@@ -48,15 +48,6 @@ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 // for this often, in repos the list shows, while the window is in front.
 const FALLBACK = 60000;
 
-// What a stored color name looks like on an avatar (the same in every mod
-// that draws space avatars): one strong color per hue, light and dark alike.
-const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
-
-const fillOf = (t, w) => {
-  const c = (shared("space.colors") ?? {})[w.id] ?? "ansi6";
-  return c.startsWith("#") ? c : (MARK[c] ?? t[c]);
-};
-const square = (t, w) => div().size(8).rounded(2).flex_none().bg(fillOf(t, w));
 
 // Paths and counts in the terminal's font, as in the Agents panel.
 const MONO = "GeistMono NF";
@@ -468,7 +459,7 @@ export default class Spaces extends View {
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_click((_e, cx) => { cx.stop_propagation(); this.toggle(w.id); cx.notify(); })
             .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11)))
-          .child(tree ? svg("mods/workspace-chrome/branch.svg").size(11).flex_none().text_color(t.dim) : square(t, w))
+          .when(Boolean(tree), (el) => el.child(svg("mods/workspace-chrome/branch.svg").size(11).flex_none().text_color(t.dim)))
           .child(div().flex_1().min_w(0).truncate().font_medium().text_color(on ? t.foreground : t.muted).child(w.name))
           .children(arrows(sum, t))
           .when(!open, (el) => el
