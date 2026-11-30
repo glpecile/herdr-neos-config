@@ -71,10 +71,11 @@ async function readDiff(cwd) {
   return { add: +(r.stdout.match(/(\d+) insertion/)?.[1] ?? 0), del: +(r.stdout.match(/(\d+) deletion/)?.[1] ?? 0) };
 }
 
-// The PR of the folder's branch: state, checks and review.
+// The PR of the folder's branch, or PR `number` of `repo` (else the folder's repo): state, checks and review.
 const FAILED = new Set(["FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"]);
-async function readPr(cwd) {
-  const r = await exec("gh", ["pr", "view", "--json", "number,state,url,isDraft,reviewDecision,statusCheckRollup"], { cwd, timeout: 15000 });
+async function readPr(cwd, number = null, repo = null) {
+  const which = [...(number ? [number] : []), ...(repo ? ["-R", repo] : [])];
+  const r = await exec("gh", ["pr", "view", ...which, "--json", "number,state,url,isDraft,reviewDecision,statusCheckRollup"], { cwd, timeout: 15000 });
   if (r.code !== 0) return null;
   const p = JSON.parse(r.stdout);
   const checks = p.statusCheckRollup ?? [];
@@ -83,6 +84,13 @@ async function readPr(cwd) {
     : checks.length ? "passing" : null;
   return { number: p.number, url: p.url, state: p.isDraft && p.state === "OPEN" ? "DRAFT" : p.state, review: p.reviewDecision || null, ci };
 }
+// The PR the agent last worked on through gh or a PR link: its agent.pr label
+// ("owner/repo#123", or "#123" for the repo it runs in), from claude/mods/usage-meter/hooks/herdr.ts.
+const workedOn = (term) => {
+  const cwd = term?.foreground?.cwd || term?.cwd;
+  const m = cwd && (term.labels?.["agent.pr"] ?? "").match(/^([\w.-]+\/[\w.-]+)?#(\d+)$/);
+  return m ? { cwd, repo: m[1] ?? null, number: m[2] } : null;
+};
 // Numbers in the terminal's font: same-width digits, so a count or time does not shift as it changes.
 const MONO = "GeistMono NF";
 const prTip = (pr) => [`PR #${pr.number}`, pr.state.toLowerCase(), pr.ci && `checks ${pr.ci}`, pr.review?.toLowerCase().replaceAll("_", " ")].filter(Boolean).join(" · ");
@@ -175,16 +183,41 @@ function statusMark(t, status, compact = false) {
 // A row's second line: what the agent does now or said last (else its branch or folder),
 // its folder's diff and PR, its context fill. `d` comes from lineOf in render; `id` keeps ids unique.
 // The message and the fill come from claude/mods/usage-meter/hooks/herdr.ts.
-function infoLine(t, id, d) {
-  if (!d || (!d.msg && !d.place && !d.add && !d.del && !d.pr && !d.ctx)) return null;
-  const pr = d.pr;
-  const prColor = !pr ? t.dim
-    : pr.state === "MERGED" ? t.ansi5
+// A PR as a pill colored by its state, checks and review; a click opens it.
+// size: 10 in a row's second line, larger where the text around it is.
+function prPill(t, id, pr, size = 10) {
+  const color = pr.state === "MERGED" ? t.ansi5
     : pr.state !== "OPEN" ? t.dim
     : pr.ci === "failing" ? t.ansi1
     : pr.ci === "running" ? t.working
     : pr.review === "APPROVED" ? t.ansi2
     : t.muted;
+  return h_flex()
+    .id(`pr-${id}`)
+    .flex_none()
+    .h(size + 5)
+    .px(4)
+    .items_center()
+    .rounded(4)
+    .border(1)
+    .border_color(color + "4d")
+    .bg(color + "1a")
+    .font_family(MONO)
+    .text_size(size)
+    .text_color(color)
+    .cursor_pointer()
+    .hover((s) => s.bg(color + "33"))
+    .tooltip(prTip(pr))
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      cx.open_url(pr.url);
+    })
+    .child(`#${pr.number}`);
+}
+
+function infoLine(t, id, d) {
+  if (!d || (!d.msg && !d.place && !d.add && !d.del && !d.pr && !d.ctx)) return null;
+  const pr = d.pr;
   const diff = (d.add > 0 || d.del > 0) && h_flex()
     .flex_none()
     .gap(4)
@@ -193,27 +226,7 @@ function infoLine(t, id, d) {
     .opacity(0.75)
     .when(d.add > 0, (el) => el.child(div().text_color(t.ansi2).child(`+${d.add}`)))
     .when(d.del > 0, (el) => el.child(div().text_color(t.ansi1).child(`−${d.del}`)));
-  const pill = pr && h_flex()
-    .id(`pr-${id}`)
-    .flex_none()
-    .h(15)
-    .px(4)
-    .items_center()
-    .rounded(4)
-    .border(1)
-    .border_color(prColor + "4d")
-    .bg(prColor + "1a")
-    .font_family(MONO)
-    .text_size(10)
-    .text_color(prColor)
-    .cursor_pointer()
-    .hover((s) => s.bg(prColor + "33"))
-    .tooltip(prTip(pr))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      cx.open_url(pr.url);
-    })
-    .child(`#${pr.number}`);
+  const pill = pr && prPill(t, id, pr);
   // Under the status mark, so the bars of all rows make one column.
   const meter = d.ctx > 0 && h_flex()
     .id(`ctx-${id}`)
@@ -242,9 +255,10 @@ function infoLine(t, id, d) {
 }
 
 // Mods share one VM, not files: the picker (aqua-dolphin) draws its agent rows with these
-// parts and the line data the panel last built.
+// parts and the line data the panel last built; the status bar (glow-moss) its PR pill,
+// from the folder → { add, del, pr } map this panel polls.
 const LINES = Symbol.for("neos.agentLines");
-globalThis[Symbol.for("neos.agentRow")] = { icon, statusMark, infoLine, duration, MONO };
+globalThis[Symbol.for("neos.agentRow")] = { icon, statusMark, infoLine, prPill, duration, MONO };
 
 export default class Agents extends View {
   init(_props, cx) {
@@ -258,6 +272,9 @@ export default class Agents extends View {
     this.migratingPins = new Set();
     this.jobs = new Map();
     this.git = new Map(); // folder -> { add, del, pr, prAt }
+    globalThis[Symbol.for("neos.folderGit")] = this.git;
+    this.workedPr = new Map(); // agent -> the PR it last worked on (agent.pr)
+    this.workedCache = new Map(); // "cwd|repo#number" -> { pr, at }
     this.idleLimit = IDLE;
     cx.timer.every(30000, (cx) => cx.notify());
     if (checking()) return;
@@ -297,6 +314,19 @@ export default class Agents extends View {
           if (Date.now() - old.prAt > 120000) Object.assign(next, { pr: await readPr(f).catch(() => old.pr), prAt: Date.now() });
           this.git.set(f, next);
           if (next.add !== old.add || next.del !== old.del || JSON.stringify(next.pr) !== JSON.stringify(old.pr)) cx.notify();
+        }
+        // The PR each agent last worked on, for agents whose folder's branch has none (a
+        // stack split from a checkout on develop): each one every 2 min, like the others.
+        for (const term of terminals().filter((x) => mine.has(x.address))) {
+          const ref = workedOn(term);
+          const key = ref && `${ref.cwd}|${ref.repo ?? ""}#${ref.number}`;
+          const old = key && (this.workedCache.get(key) ?? { at: 0 });
+          if (key && Date.now() - old.at > 120000) this.workedCache.set(key, { pr: await readPr(ref.cwd, ref.number, ref.repo).catch(() => old.pr), at: Date.now() });
+          const pr = (key && this.workedCache.get(key).pr) ?? null;
+          if (JSON.stringify(pr) !== JSON.stringify(this.workedPr.get(term.address) ?? null)) {
+            this.workedPr.set(term.address, pr);
+            cx.notify();
+          }
         }
       } finally {
         this.readingGit = false;
@@ -597,7 +627,7 @@ export default class Agents extends View {
       const g = owner.get(f)?.address === a.address ? this.git.get(f) : null;
       return {
         msg, place: branch || f?.split("/").pop(), branch: Boolean(branch),
-        add: g?.add ?? 0, del: g?.del ?? 0, pr: g?.pr ?? null,
+        add: g?.add ?? 0, del: g?.del ?? 0, pr: g?.pr ?? this.workedPr.get(a.address) ?? null,
         ctx: Number(term?.labels?.["agent.context"]) || 0, idle: a.status === "idle", since: this.since(a),
       };
     };
