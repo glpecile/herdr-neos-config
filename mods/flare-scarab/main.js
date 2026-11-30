@@ -287,6 +287,10 @@ export default class Agents extends View {
       }
     });
     cx.timer.every(3000, (cx) => {
+      // The git poll pauses while the window is in the background: back in front, run it now.
+      const active = window()?.active !== false;
+      if (active && this.wasActive === false) this.readGit(cx);
+      this.wasActive = active;
       if (this.reading) return;
       this.reading = true;
       cx.spawn(async (cx) => {
