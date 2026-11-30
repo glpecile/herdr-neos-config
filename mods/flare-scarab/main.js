@@ -60,6 +60,33 @@ async function readJobs() {
   return by;
 }
 
+// The folder an agent works in: the repo Claude last edited (claude/hooks/herdr-folder.sh), else its own.
+const folderOf = (term) => term?.labels?.["agent.folder"] || term?.foreground?.cwd || term?.cwd || null;
+
+// What the folder's branch changed since it left the default branch, uncommitted work included.
+// ponytail: untracked files don't count; git diff sees tracked ones only.
+async function readDiff(cwd) {
+  const r = await exec("sh", ["-c", 'git --no-optional-locks diff --shortstat "$(git merge-base HEAD origin/HEAD 2>/dev/null || echo HEAD)"'], { cwd });
+  if (r.code !== 0) return {};
+  return { add: +(r.stdout.match(/(\d+) insertion/)?.[1] ?? 0), del: +(r.stdout.match(/(\d+) deletion/)?.[1] ?? 0) };
+}
+
+// The PR of the folder's branch: state, checks and review.
+const FAILED = new Set(["FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"]);
+async function readPr(cwd) {
+  const r = await exec("gh", ["pr", "view", "--json", "number,state,url,isDraft,reviewDecision,statusCheckRollup"], { cwd, timeout: 15000 });
+  if (r.code !== 0) return null;
+  const p = JSON.parse(r.stdout);
+  const checks = p.statusCheckRollup ?? [];
+  const ci = checks.some((c) => FAILED.has(c.conclusion || c.state)) ? "failing"
+    : checks.some((c) => (c.status && c.status !== "COMPLETED") || c.state === "PENDING" || c.state === "EXPECTED") ? "running"
+    : checks.length ? "passing" : null;
+  return { number: p.number, url: p.url, state: p.isDraft && p.state === "OPEN" ? "DRAFT" : p.state, review: p.reviewDecision || null, ci };
+}
+// Numbers in the terminal's font: same-width digits, so a count or time does not shift as it changes.
+const MONO = "GeistMono NF";
+const prTip = (pr) => [`PR #${pr.number}`, pr.state.toLowerCase(), pr.ci && `checks ${pr.ci}`, pr.review?.toLowerCase().replaceAll("_", " ")].filter(Boolean).join(" · ");
+
 const withShell = (list) => {
   const shell = new Set(shared("agents.shell") ?? []);
   return list.map((a) => (shell.has(a.address) && (a.status === "done" || a.status === "idle") ? { ...a, status: "working" } : a));
@@ -145,8 +172,11 @@ export default class Agents extends View {
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
     this.jobs = new Map();
+    this.git = new Map(); // folder -> { add, del, pr, prAt }
     cx.timer.every(30000, (cx) => cx.notify());
     if (checking()) return;
+    this.readGit(cx);
+    cx.timer.every(20000, (cx) => this.readGit(cx));
     cx.spawn(async () => {
       for (;;) {
         await readShell();
@@ -164,6 +194,27 @@ export default class Agents extends View {
         } catch {}
         this.reading = false;
       });
+    });
+  }
+
+  // Diff size every 20s and PR state every 2 min, for each folder an agent is in.
+  readGit(cx) {
+    if (this.readingGit || window()?.active === false) return;
+    this.readingGit = true;
+    const mine = new Set(agents().map((a) => a.address));
+    const folders = new Set(terminals().filter((t) => mine.has(t.address)).map(folderOf).filter(Boolean));
+    cx.spawn(async (cx) => {
+      try {
+        for (const f of folders) {
+          const old = this.git.get(f) ?? { prAt: 0 };
+          const next = { ...old, ...(await readDiff(f).catch(() => ({}))) };
+          if (Date.now() - old.prAt > 120000) Object.assign(next, { pr: await readPr(f).catch(() => old.pr), prAt: Date.now() });
+          this.git.set(f, next);
+          if (next.add !== old.add || next.del !== old.del || JSON.stringify(next.pr) !== JSON.stringify(old.pr)) cx.notify();
+        }
+      } finally {
+        this.readingGit = false;
+      }
     });
   }
 
@@ -394,7 +445,8 @@ export default class Agents extends View {
     // agent's own title, never an automatic tab number unless two rows would
     // otherwise read the same.
     // Read the pane snapshot once: every host read copies the whole list into JS.
-    const leads = leadPanes(panes());
+    const paneList = panes();
+    const leads = leadPanes(paneList);
     const tabLabels = new Map(spaces().flatMap(s => s.tabs).map(tab => [tab.id, title(tab, leads.get(tab.id))]));
     const labels = new Map(list.map(a => [a.address, tabLabels.get(a.tab) ?? (a.title || a.program?.name || "")]));
     const label = (a) => labels.get(a.address);
@@ -404,6 +456,92 @@ export default class Agents extends View {
     for (const a of list) {
       if (detail.get(a.address) == null && seen[`${a.space_name}\u0000`] > 1) detail.set(a.address, label(a));
     }
+
+    // A row's second line: what the agent does now or said last, its folder's diff and PR, its context fill.
+    // The message and the fill come from claude/mods/usage-meter/hooks/herdr.ts.
+    const byAddr = new Map(all.map((term) => [term.address, term]));
+    const branchOf = new Map(paneList.map((p) => [p.pane, p.branch]));
+    // A folder's diff and PR show on one row: the agent that edited there (agent.folder), else the latest one in it.
+    const owner = new Map();
+    for (const a of [...list].sort((x, y) => this.since(y) - this.since(x))) {
+      const term = byAddr.get(a.address);
+      const f = folderOf(term);
+      const edited = Boolean(term?.labels?.["agent.folder"]);
+      if (f && (!owner.has(f) || (edited && !owner.get(f).edited))) owner.set(f, { address: a.address, edited });
+    }
+    const info = (a) => {
+      const term = byAddr.get(a.address);
+      // An absolute path reads as its last part: "Reading main.js", not the whole folder chain.
+      const msg = (term?.report?.msg || (a.status === "working" ? null : term?.labels?.["agent.last"]))?.replace(/(?<![^\s("'`])(?:[~.]*\/|[^\s/]+\/[^\s/]+\/)(?:[^\s/]+\/)*([^\s/]+)/g, "$1");
+      const branch = branchOf.get(a.pane);
+      const f = folderOf(term);
+      const g = owner.get(f)?.address === a.address ? this.git.get(f) : null;
+      const pr = g?.pr;
+      const ctx = Number(term?.labels?.["agent.context"]) || 0;
+      const place = branch || f?.split("/").pop();
+      if (!msg && !place && !g?.add && !g?.del && !pr && !ctx) return null;
+      const prColor = !pr ? t.dim
+        : pr.state === "MERGED" ? t.ansi5
+        : pr.state !== "OPEN" ? t.dim
+        : pr.ci === "failing" ? t.ansi1
+        : pr.ci === "running" ? t.working
+        : pr.review === "APPROVED" ? t.ansi2
+        : t.muted;
+      const diff = (g?.add > 0 || g?.del > 0) && h_flex()
+        .flex_none()
+        .gap(4)
+        .font_family(MONO)
+        .text_size(10.5)
+        .opacity(0.75)
+        .when(g.add > 0, (el) => el.child(div().text_color(t.ansi2).child(`+${g.add}`)))
+        .when(g.del > 0, (el) => el.child(div().text_color(t.ansi1).child(`−${g.del}`)));
+      const pill = pr && h_flex()
+        .id(`pr-${a.address}`)
+        .flex_none()
+        .h(15)
+        .px(4)
+        .items_center()
+        .rounded(4)
+        .border(1)
+        .border_color(prColor + "4d")
+        .bg(prColor + "1a")
+        .font_family(MONO)
+        .text_size(10)
+        .text_color(prColor)
+        .cursor_pointer()
+        .hover((s) => s.bg(prColor + "33"))
+        .tooltip(prTip(pr))
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          cx.open_url(pr.url);
+        })
+        .child(`#${pr.number}`);
+      // Under the status mark, so the bars of all rows make one column.
+      const meter = ctx > 0 && h_flex()
+        .id(`ctx-${a.address}`)
+        .w(14)
+        .h(16)
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .tooltip(`Context ${ctx}% full`)
+        .child(div().w(12).h(3).rounded(2).bg(t.input)
+          .child(div().h_full().w(Math.max(2, Math.round((Math.min(ctx, 100) * 12) / 100))).rounded(2).bg(ctx >= 80 ? t.ansi1 : ctx >= 60 ? t.working : t.muted)));
+      return h_flex()
+        .pl(25)
+        .h(16)
+        .gap(8)
+        .items_center()
+        .text_size(11)
+        .text_color(a.status === "idle" ? t.dim : t.muted)
+        .child(msg
+          ? div().id(`msg-${a.address}`).flex_1().min_w(0).truncate().tooltip(msg).child(msg)
+          : h_flex().flex_1().min_w(0).gap(4).items_center().text_color(t.dim)
+            .when(Boolean(place), (el) => el
+              .child(svg(`mods/workspace-chrome/${branch ? "git-branch" : "folder"}.svg`).size(11).flex_none())
+              .child(div().min_w(0).truncate().font_family(MONO).text_size(10.5).child(place))))
+        .child(h_flex().flex_none().gap(8).items_center().children([diff, pill, meter].filter(Boolean)));
+    };
 
     const row = (a, i, subs = []) => {
       const pic = icon(a.program, 16, t.foreground);
@@ -447,14 +585,16 @@ export default class Agents extends View {
       // Without a space header above (priority, pinned) the row names its space.
       const full = byPriority || isPinned;
       const name = full ? a.space_name || label(a) : more ?? (/^\d+$/.test(label(a)) ? a.program?.name || label(a) : label(a));
-      return h_flex()
+      const line2 = info(a);
+      return v_flex()
         .id(`ag-${a.address}`)
         .px(8)
-        .h(30)
+        .py(line2 ? 5 : 0)
+        .min_h(30)
         .flex_none()
+        .gap(1)
+        .justify_center()
         .rounded(8)
-        .items_center()
-        .gap(9)
         .when(a.focused, (el) => el.bg(t.selected))
         .cursor_pointer()
         .hover((s) => s.bg(t.hover))
@@ -464,6 +604,7 @@ export default class Agents extends View {
           cx.notify();
         })
         .on_click(() => run("pane.focus", { pane: a.pane }))
+        .child(h_flex().h(20).items_center().gap(9)
         .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)
           .when(subs.length > 0, el => el.on_click((_e, cx) => {
             cx.stop_propagation();
@@ -476,8 +617,9 @@ export default class Agents extends View {
         .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
         .when(subs.length > 0, el => el.child(fold(a, subs)))
         .when(this.hovered === a.address, el => el.child(pin))
-        .when(this.hovered !== a.address && Boolean(when), el => el.child(div().flex_none().text_size(11).text_color(a.status === "idle" ? t.dim : t[a.status] ?? t.dim).child(duration(now - when))))
-        .child(this.status(t, a, byPriority && !isPinned));
+        .when(this.hovered !== a.address && Boolean(when), el => el.child(div().flex_none().font_family(MONO).text_size(10.5).text_color(a.status === "idle" ? t.dim : t[a.status] ?? t.dim).child(duration(now - when))))
+        .child(this.status(t, a, byPriority && !isPinned)))
+        .when(Boolean(line2), (el) => el.child(line2));
     };
 
     // Groups in list order: spaces (grouped) or priority sections. Agents of a
