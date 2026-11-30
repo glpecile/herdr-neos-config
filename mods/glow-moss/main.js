@@ -31,17 +31,19 @@ export default class WorkspaceStatus extends View {
     const term = pane?.terminal && terminals().find((x) => x.address === pane.terminal);
     const pr = lines?.get(pane?.terminal)?.pr ?? git?.get(term?.labels?.["agent.folder"])?.pr ?? git?.get(dir)?.pr;
     const key = this.paletteKey();
-    const label = (icon, text) => h_flex().gap(6).items_center().child(svg(`mods/workspace-chrome/${icon}.svg`).size(13)).child(text);
+    // Every item is an icon and a word, muted; the clickable ones brighten on hover.
+    const label = (icon, text) => h_flex().gap(6).items_center().child(svg(icon.includes("/") ? icon : `mods/workspace-chrome/${icon}.svg`).size(13)).child(text);
+    const action = (id, el, onClick) => el.id(id).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(onClick);
     return h_flex().size_full().px(14).gap(16).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8).text_color(t.muted)
       .child(label(space?.machine ? "server" : "monitor", space?.machine ?? "This computer"))
       .when(Boolean(cwd), el => el.child(label("folder", cwd)))
       .when(Boolean(branch), el => el.child(label("branch", branch)))
-      .when(Boolean(pr && kit), el => el.child(kit.prPill(t, "status", pr, 11)))
+      // The PR like the rest: its icon in the PR's color (checks, review, merged), then its number.
+      .when(Boolean(pr && kit), el => el.child(action("status-pr", h_flex().gap(6).items_center()
+        .child(svg("icons/git-pull-request.svg").size(13).text_color(kit.prColor(t, pr)))
+        .child(`#${pr.number}`), (_e, cx) => cx.open_url(pr.url)).tooltip(kit.prTip(pr))))
       .child(div().flex_1())
-      .child(h_flex().id("palette").h(22).px(8).gap(6).items_center().rounded(6).border_1().border_color(t.border)
-        .text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .on_click(() => run("app.palette"))
-        .child("Commands")
-        .when(Boolean(key), (el) => el.child(div().h(16).px(4).flex().items_center().rounded(4).bg(t.border).text_size(10.5).text_color(t.dim).child(key))));
+      .child(action("palette", label("icons/command.svg", "Commands"), () => run("app.palette"))
+        .when(Boolean(key), (el) => el.child(div().text_color(t.dim).child(key))));
   }
 }

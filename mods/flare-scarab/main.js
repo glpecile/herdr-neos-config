@@ -180,18 +180,19 @@ function statusMark(t, status, compact = false) {
   return div().size(7).mx(3).flex_none().rounded(4).bg(status === "done" ? t.done : t.dim + "00");
 }
 
-// A row's second line: what the agent does now or said last (else its branch or folder),
-// its folder's diff and PR, its context fill. `d` comes from lineOf in render; `id` keeps ids unique.
-// The message and the fill come from claude/mods/usage-meter/hooks/herdr.ts.
-// A PR as a pill colored by its state, checks and review; a click opens it.
+// A PR's color by its state, checks and review: merged purple, closed or draft dim,
+// checks failing red, running yellow, approved green, else muted.
+const prColor = (t, pr) => (pr.state === "MERGED" ? t.ansi5
+  : pr.state !== "OPEN" ? t.dim
+  : pr.ci === "failing" ? t.ansi1
+  : pr.ci === "running" ? t.working
+  : pr.review === "APPROVED" ? t.ansi2
+  : t.muted);
+
+// A PR as a pill in its color; a click opens it.
 // size: 10 in a row's second line, larger where the text around it is.
 function prPill(t, id, pr, size = 10) {
-  const color = pr.state === "MERGED" ? t.ansi5
-    : pr.state !== "OPEN" ? t.dim
-    : pr.ci === "failing" ? t.ansi1
-    : pr.ci === "running" ? t.working
-    : pr.review === "APPROVED" ? t.ansi2
-    : t.muted;
+  const color = prColor(t, pr);
   return h_flex()
     .id(`pr-${id}`)
     .flex_none()
@@ -215,6 +216,9 @@ function prPill(t, id, pr, size = 10) {
     .child(`#${pr.number}`);
 }
 
+// A row's second line: what the agent does now or said last (else its branch or folder),
+// its folder's diff and PR, its context fill. `d` comes from lineOf in render; `id` keeps ids unique.
+// The message and the fill come from claude/mods/usage-meter/hooks/herdr.ts.
 function infoLine(t, id, d) {
   if (!d || (!d.msg && !d.place && !d.add && !d.del && !d.pr && !d.ctx)) return null;
   const pr = d.pr;
@@ -253,10 +257,10 @@ function infoLine(t, id, d) {
 }
 
 // Mods share one VM, not files: the picker (aqua-dolphin) draws its agent rows with these
-// parts and the line data the panel last built; the status bar (glow-moss) its PR pill,
-// from the folder → { add, del, pr } map this panel polls.
+// parts and the line data the panel last built; the status bar (glow-moss) its PR, with
+// prColor and prTip, from the folder → { add, del, pr } map this panel polls.
 const LINES = Symbol.for("neos.agentLines");
-globalThis[Symbol.for("neos.agentRow")] = { icon, statusMark, infoLine, prPill, duration, MONO };
+globalThis[Symbol.for("neos.agentRow")] = { icon, statusMark, infoLine, prPill, prColor, prTip, duration, MONO };
 
 export default class Agents extends View {
   init(_props, cx) {
