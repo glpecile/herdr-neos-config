@@ -1,7 +1,7 @@
-// Workspace spaces as a map: where each space and tab lives, in order. A space is a
-// colored square and its name; folded, its start folder and tab count; open, its
-// path and branch, then its tabs along one guide, each naming its folder only when it
-// isn't the space's. An open space's header sticks to the top while its tabs scroll by.
+// Workspace spaces, in order, and where each tab lives. A space groups work, not a
+// folder: it is a colored square and its name, folded with its tab count. Open, its
+// tabs hang from a tree line, each with its folder and branch. An open space's header
+// sticks to the top while its tabs scroll by.
 // Worktrees sit under their checkout, machines get a header once one isn't this
 // computer. Agent state lives in the agents list, not here. Click to switch,
 // right-click for its menu, drag to reorder, chevron to list its tabs.
@@ -65,22 +65,6 @@ const tilde = (path) => {
   return h && path && (path === h || path.startsWith(h + "/")) ? "~" + path.slice(h.length) : path ?? "";
 };
 const leafOf = (path) => (tilde(path) === "~" ? "~" : base(path ?? ""));
-
-// A folder as "~ › Developer › herdr-neos-config" (the last part brighter, at most the last
-// three parts), then its branch.
-function crumbs(t, path, branch) {
-  const full = tilde(path);
-  let parts = full.split("/").filter(Boolean);
-  if (full.startsWith("/") && parts.length) parts[0] = "/" + parts[0];
-  if (parts.length > 3) parts = ["…", ...parts.slice(-3)];
-  return h_flex().min_w(0).items_center().overflow_hidden().font_family(MONO).text_size(10.5).text_color(t.dim)
-    .children(parts.flatMap((p, i) => [
-      ...(i ? [div().flex_none().px(3).opacity(0.6).child("›")] : []),
-      div().flex_none().when(i === parts.length - 1, (d) => d.text_color(t.muted)).child(p),
-    ]))
-    .when(Boolean(branch), (el) => el.child(h_flex().min_w(0).ml(8).gap(3).items_center()
-      .child(svg("mods/workspace-chrome/git-branch.svg").size(10).flex_none()).child(div().min_w(0).truncate().child(branch))));
-}
 
 // A space speaks up only when something in it needs you.
 export function glyph(status) {
@@ -361,7 +345,7 @@ export default class Spaces extends View {
     const draw = (r) => {
       if (collapsed) return [this.compact(r, t)];
       const tabs = this.tabRows(r, ps, t);
-      const h = rowHeight() + (tabs.length ? 18 + (r.w.tabs?.length ?? 0) * 24 + 4 : 0);
+      const h = rowHeight() + (tabs.length ? (r.w.tabs?.length ?? 0) * 24 + 4 : 0);
       sections.push({ r, top: y, bottom: y + h });
       y += h;
       return [this.row(r, t, ps), ...tabs];
@@ -433,8 +417,6 @@ export default class Spaces extends View {
     const on = w.active;
     const open = this.open.has(w.id);
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
-    // A worktree space says its branch; any other space its start folder.
-    const leaf = (tree && g?.branch) || leafOf(place(w, ps));
     return v_flex()
       .relative()
       .id(`${id}-${w.id}`)
@@ -490,7 +472,6 @@ export default class Spaces extends View {
           .child(div().flex_1().min_w(0).truncate().font_medium().text_color(on ? t.foreground : t.muted).child(w.name))
           .children(arrows(sum, t))
           .when(!open, (el) => el
-            .child(div().flex_none().max_w(110).truncate().font_family(MONO).text_size(10).text_color(t.dim).child(leaf))
             .child(div().flex_none().min_w(10).text_right().font_family(MONO).text_size(10).text_color(t.dim).child(String(w.tabs?.length ?? 0)))),
       );
   }
@@ -501,23 +482,19 @@ export default class Spaces extends View {
     localStorage.setItem("spaces.open", JSON.stringify([...this.open].filter((s) => ids.has(s))));
   }
 
-  // An open space: its path and branch under its name, then its tabs on the Agents
-  // panel's tree line. Each tab names its folder, and its branch when it isn't the
-  // space's. A click shows that tab.
+  // An open space: its tabs on the Agents panel's tree line, each with its folder and
+  // branch. A space groups work, not a folder: those belong to its tabs. A click
+  // shows that tab.
   tabRows({ w, tree }, ps, t) {
     if (!this.open.has(w.id)) return [];
     const tabs = w.tabs ?? [];
-    const start = place(w, ps);
-    const startGit = this.git[where(w, ps)];
     const guide = tree ? 33 : 15; // under the chevron
     return [
-      h_flex().h(18).flex_none().pl(guide + 29).pr(8).items_center().child(crumbs(t, start, startGit?.branch)),
       ...tabs.map((tab, n) => {
         const on = w.active && tab.active;
         const prog = programOf(tab, ps);
         const cwd = ps.find((p) => p.tab === tab.id && p.cwd)?.cwd;
         const g = this.git[tabWhere(w, tab, ps)];
-        const otherBranch = g?.branch && g.branch !== startGit?.branch;
         const mark = prog?.icon && (prog.tint ? svg(prog.icon).size(13).flex_none().text_color(t.muted) : image(prog.icon).w(13).h(13).flex_none());
         const last = n === tabs.length - 1;
         return h_flex().id(`space-tab-${tab.id}`).h(24).flex_none().items_center()
@@ -534,8 +511,8 @@ export default class Spaces extends View {
             .child(div().flex_1().min_w(0).truncate().child(tabName(tab, prog)))
             .child(h_flex().flex_none().max_w(140).gap(3).items_center().font_family(MONO).text_size(10).text_color(t.dim)
               .child(svg("mods/workspace-chrome/folder.svg").size(10).flex_none())
-              .child(div().min_w(0).truncate().child(leafOf(cwd ?? start)))
-              .when(Boolean(otherBranch), (b) => b.child(div().flex_none().opacity(0.8).child(`@${g.branch}`))))
+              .when(Boolean(cwd), (b) => b.child(div().min_w(0).truncate().child(leafOf(cwd))))
+              .when(Boolean(g?.branch), (b) => b.child(div().flex_none().opacity(0.8).child(`@${g.branch}`))))
             .children(g ? arrows(g, t) : []));
       }),
       div().h(4).flex_none(),
