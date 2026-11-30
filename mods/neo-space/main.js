@@ -539,14 +539,19 @@ export default class Spaces extends View {
   // The open space whose header has scrolled past the top stays pinned there until
   // its last tab leaves, when the next space's header pushes it up (as in Slack).
   sticky(t) {
-    const y = this.scroll.offset().y;
+    const max = this.scroll.content_size().height - this.scroll.viewport_size().height;
+    const y = Math.min(this.scroll.offset().y, max);
     if (y <= 0) return null;
     const cur = [...this.sections].reverse().find((s) => s.top < y && s.bottom > y);
     if (!cur || !this.open.has(cur.r.w.id)) return null;
-    const top = Math.min(0, cur.bottom - y - rowHeight());
+    const left = cur.bottom - y;
+    const top = Math.min(0, left - rowHeight());
     // The card's own fill, so it merges into the card below it; a quiet line under it.
-    return div().absolute().left(8).right(8).top(top).rounded_tl(10).rounded_tr(10).bg(t.background)
-      .border_b(1).border_color(divider(t))
+    // Over the card's last row it is the card's end: rounded, no line.
+    const end = left <= rowHeight() + 1;
+    return div().absolute().left(8).right(8).top(top).rounded_t(10).bg(t.background)
+      .when(end, (el) => el.rounded_b(10))
+      .when(!end, (el) => el.border_b(1).border_color(divider(t)))
       .child(this.row(cur.r, t, panes(), true));
   }
 
