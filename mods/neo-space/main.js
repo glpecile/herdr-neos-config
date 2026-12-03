@@ -6,21 +6,10 @@
 // computer. Agent state lives in the agents list, not here. Click to switch,
 // right-click for its menu, drag to reorder, chevron to list its tabs.
 
-import { View, div, image, svg } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, home } from "herdr";
-
-function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) {
-    const found = find(child, id);
-    if (found) return found;
-  }
-  return null;
-}
-
-// The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
-const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
+import { MONO, narrow, tilde, chevron, leadOf, label, icon } from "./neos.js";
+import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -29,10 +18,6 @@ function place(s, ps) {
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
 const rowHeight = () => 26;
-// A tab's program, as the tab bar picks it: its agent, else its first pane's.
-const programOf = (tab, ps) => ps.find((p) => p.tab === tab.id && p.program?.agent)?.program ?? ps.find((p) => p.tab === tab.id)?.program;
-// A tab's label, as the tab bar shows it: its name, or its program's for an unnamed tab.
-const tabName = (tab, prog) => (/^tb\d+$/.test(tab.name) ? prog?.name ?? "Terminal" : tab.name);
 const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
 // A tab's place: its first terminal's live folder.
 const tabWhere = (s, tab, ps) => {
@@ -48,13 +33,6 @@ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 // for this often, in repos the list shows, while the window is in front.
 const FALLBACK = 60000;
 
-
-// Paths and counts in the terminal's font, as in the Agents panel.
-const MONO = "GeistMono NF";
-const tilde = (path) => {
-  const h = home();
-  return h && path && (path === h || path.startsWith(h + "/")) ? "~" + path.slice(h.length) : path ?? "";
-};
 const leafOf = (path) => (tilde(path) === "~" ? "~" : base(path ?? ""));
 
 // `a` moved toward `b` by `k`, both #rrggbb.
@@ -399,7 +377,7 @@ export default class Spaces extends View {
           .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
             .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
           .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
-          .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
+          .child(chevron(!folded)));
       y += 26;
       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(8).gap(7).items_center().rounded(7)
         .text_size(12).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
@@ -480,7 +458,7 @@ export default class Spaces extends View {
             .hover((s) => s.text_color(t.foreground))
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_click((_e, cx) => { cx.stop_propagation(); this.toggle(w.id); cx.notify(); })
-            .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11)))
+            .child(chevron(open)))
           .when(Boolean(tree), (el) => el.child(svg("mods/workspace-chrome/branch.svg").size(11).flex_none().text_color(t.dim)))
           .child(div().flex_1().min_w(0).truncate().font_medium().text_color(on ? t.foreground : t.muted).child(w.name))
           .children(arrows(sum, t))
@@ -505,10 +483,10 @@ export default class Spaces extends View {
     return [
       ...tabs.map((tab, n) => {
         const on = w.active && tab.active;
-        const prog = programOf(tab, ps);
+        const lead = leadOf(tab.id, ps);
         const cwd = ps.find((p) => p.tab === tab.id && p.cwd)?.cwd;
         const g = this.git[tabWhere(w, tab, ps)];
-        const mark = prog?.icon && (prog.tint ? svg(prog.icon).size(13).flex_none().text_color(t.muted) : image(prog.icon).w(13).h(13).flex_none());
+        const mark = icon(lead?.program, 13, t.muted);
         const last = n === tabs.length - 1;
         return h_flex().id(`space-tab-${tab.id}`).h(24).flex_none().pr(4).items_center()
           // A tree: one straight stem with a straight branch to each tab (├), and a rounded
@@ -525,7 +503,7 @@ export default class Spaces extends View {
             .hover((s) => s.bg(t.hover).text_color(t.foreground))
             .on_click(() => { run("space.select", { id: w.id }); run("tab.select", { id: tab.id }); })
             .when(Boolean(mark), (el) => el.child(mark))
-            .child(div().flex_1().min_w(0).truncate().child(tabName(tab, prog)))
+            .child(div().flex_1().min_w(0).truncate().child(label(tab, lead)))
             .child(h_flex().flex_none().max_w(140).gap(3).items_center().font_family(MONO).text_size(10).text_color(t.dim)
               .child(svg("mods/workspace-chrome/folder.svg").size(10).flex_none())
               .when(Boolean(cwd), (b) => b.child(div().min_w(0).truncate().child(leafOf(cwd))))

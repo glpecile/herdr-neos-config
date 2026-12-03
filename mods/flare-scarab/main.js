@@ -1,8 +1,9 @@
 // Agents in grouped or priority views; parents take their most urgent sub-agent's place.
 // A viewed done agent stays in Done until left.
 
-import { View, div, image, svg } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
+import { MONO, find, narrow, chevron, leadOf, label as tabLabel, icon, RANK, SECTION, withShell, duration, statusMark, prColor, prTip, prPill, infoLine } from "./neos.js";
 import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, setBadge, home, readTextFile, watchFolder, checking, exec } from "herdr";
 
 // Claude Code reports done when its turn ends, also while a monitor or a background
@@ -91,26 +92,6 @@ const workedOn = (term) => {
   const m = cwd && (term.labels?.["agent.pr"] ?? "").match(/^([\w.-]+\/[\w.-]+)?#(\d+)$/);
   return m ? { cwd, repo: m[1] ?? null, number: m[2] } : null;
 };
-// Numbers in the terminal's font: same-width digits, so a count or time does not shift as it changes.
-const MONO = "GeistMono NF";
-const prTip = (pr) => [`PR #${pr.number}`, pr.state.toLowerCase(), pr.ci && `checks ${pr.ci}`, pr.review?.toLowerCase().replaceAll("_", " ")].filter(Boolean).join(" · ");
-
-const withShell = (list) => {
-  const shell = new Set(shared("agents.shell") ?? []);
-  return list.map((a) => (shell.has(a.address) && (a.status === "done" || a.status === "idle") ? { ...a, status: "working" } : a));
-};
-
-function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) {
-    const found = find(child, id);
-    if (found) return found;
-  }
-  return null;
-}
-
-// The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
-const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 
 // To the rail (on macOS wide enough for the traffic lights), or back to the width it had.
 function toggleSidebar() {
@@ -121,26 +102,6 @@ function toggleSidebar() {
   run("layout.resize", { id: "sidebar", px: narrow() ? (shared("sidebar.width") ?? 268) : window()?.platform === "macos" ? 76 : 44 });
 }
 
-const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
-
-function leadPanes(all) {
-  const leads = new Map();
-  for (const p of all) {
-    if (!p.terminal) continue;
-    const current = leads.get(p.tab);
-    // First agent, else first focused terminal, else first terminal in the tab.
-    if (!current || (!current.program?.agent && (p.program?.agent || (!current.focused && p.focused)))) leads.set(p.tab, p);
-  }
-  return leads;
-}
-
-function title(tab, l) {
-  const prog = l?.program?.name;
-  const live = clean(l?.title);
-  const telling = live && live !== prog && !/^[~/]|^[A-Za-z]:\\/.test(live) && !live.includes("@") && live.toLowerCase() !== l?.program?.key;
-  return (tab.name === prog || !tab.named) && telling ? live : tab.name;
-}
-const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 // A sub-agent without a pane isn't in agents(): its raw word, error counting as
 // blocked. It's never done: it reports to its parent, and the parent's done is the news.
 const kidStatus = (k, listed) => {
@@ -152,115 +113,12 @@ const SORTS = [
   { id: "grouped", label: "Grouped by space", icon: "layers" },
 ];
 const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
-const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
 const IDLE = 3;
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
 
-function duration(ms) {
-  const m = Math.floor(ms / 60000);
-  if (m < 1) return "<1m";
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
-}
-
-// The agent's icon from the app's program table: a one-color glyph or a picture.
-function icon(p, size, color) {
-  if (!p?.icon) return null;
-  return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
-}
-
-// compact: a ! for blocked where a header already says "Needs you".
-function statusMark(t, status, compact = false) {
-  if (status === "working") return svg("icons/neos-clock.svg").size(12).flex_none().text_color(t.working).spin(1600).mx(1);
-  if (status === "blocked" && compact) return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
-  if (status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child("Needs you");
-  // Idle: a ring; done: a dot.
-  if (status === "idle") return div().size(7).mx(3).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
-  return div().size(7).mx(3).flex_none().rounded(4).bg(status === "done" ? t.done : t.dim + "00");
-}
-
-// A PR's color by its state, checks and review: merged purple, closed or draft dim,
-// checks failing red, running yellow, approved green, else muted.
-const prColor = (t, pr) => (pr.state === "MERGED" ? t.ansi5
-  : pr.state !== "OPEN" ? t.dim
-  : pr.ci === "failing" ? t.ansi1
-  : pr.ci === "running" ? t.working
-  : pr.review === "APPROVED" ? t.ansi2
-  : t.muted);
-
-// A PR as a pill in its color; a click opens it.
-// size: 10 in a row's second line, larger where the text around it is.
-function prPill(t, id, pr, size = 10) {
-  const color = prColor(t, pr);
-  return h_flex()
-    .id(`pr-${id}`)
-    .flex_none()
-    .h(size + 5)
-    .px(4)
-    .items_center()
-    .rounded(4)
-    .border(1)
-    .border_color(color + "4d")
-    .bg(color + "1a")
-    .font_family(MONO)
-    .text_size(size)
-    .text_color(color)
-    .cursor_pointer()
-    .hover((s) => s.bg(color + "33"))
-    .tooltip(prTip(pr))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      cx.open_url(pr.url);
-    })
-    .child(`#${pr.number}`);
-}
-
-// A row's second line: what the agent does now or said last (else its branch or folder),
-// its folder's diff and PR, its context fill. `d` comes from lineOf in render; `id` keeps ids unique.
-// The message and the fill come from claude/mods/usage-meter/hooks/herdr.ts.
-function infoLine(t, id, d) {
-  if (!d || (!d.msg && !d.place && !d.add && !d.del && !d.pr && !d.ctx)) return null;
-  const pr = d.pr;
-  const diff = (d.add > 0 || d.del > 0) && h_flex()
-    .flex_none()
-    .gap(4)
-    .font_family(MONO)
-    .text_size(10.5)
-    .opacity(0.75)
-    .when(d.add > 0, (el) => el.child(div().text_color(t.ansi2).child(`+${d.add}`)))
-    .when(d.del > 0, (el) => el.child(div().text_color(t.ansi1).child(`−${d.del}`)));
-  const pill = pr && prPill(t, id, pr);
-  // The context fill as a number at the line's end: muted, yellow from 60%, red from 80%.
-  const meter = d.ctx > 0 && div()
-    .id(`ctx-${id}`)
-    .flex_none()
-    .font_family(MONO)
-    .text_size(10.5)
-    .text_color(d.ctx >= 80 ? t.ansi1 : d.ctx >= 60 ? t.working : t.muted)
-    .tooltip(`Context ${d.ctx}% full`)
-    .child(`${d.ctx}%`);
-  return h_flex()
-    .pl(25)
-    .h(16)
-    .gap(8)
-    .items_center()
-    .text_size(11)
-    .text_color(d.idle ? t.dim : t.muted)
-    .child(d.msg
-      ? div().id(`msg-${id}`).flex_1().min_w(0).truncate().tooltip(d.msg).child(d.msg)
-      : h_flex().flex_1().min_w(0).gap(4).items_center().text_color(t.dim)
-        .when(Boolean(d.place), (el) => el
-          .child(svg(`mods/workspace-chrome/${d.branch ? "git-branch" : "folder"}.svg`).size(11).flex_none())
-          .child(div().min_w(0).truncate().font_family(MONO).text_size(10.5).child(d.place))))
-    .child(h_flex().flex_none().gap(8).items_center().children([diff, pill, meter].filter(Boolean)));
-}
-
-// Mods share one VM, not files: the picker (aqua-dolphin) draws its agent rows with these
-// parts and the line data the panel last built; the status bar (glow-moss) its PR, with
-// prColor and prTip, from the folder → { add, del, pr } map this panel polls.
+// The picker (aqua-dolphin) and the status bar (glow-moss) read each agent's line data from here,
+// and the status bar the folder → { add, del, pr } map this panel polls.
 const LINES = Symbol.for("neos.agentLines");
-const ROW = { icon, statusMark, infoLine, prPill, prColor, prTip, duration, MONO };
 
 export default class Agents extends View {
   init(_props, cx) {
@@ -587,7 +445,7 @@ export default class Agents extends View {
           open ? this.opened.delete(a.address) : this.opened.add(a.address);
           cx.notify();
         })
-        .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none())
+        .child(chevron(open))
         .when(!open, (el) => el.child(String(subs.length)));
     };
 
@@ -596,8 +454,7 @@ export default class Agents extends View {
     // otherwise read the same.
     // Read the pane snapshot once: every host read copies the whole list into JS.
     const paneList = panes();
-    const leads = leadPanes(paneList);
-    const tabLabels = new Map(spaces().flatMap(s => s.tabs).map(tab => [tab.id, title(tab, leads.get(tab.id))]));
+    const tabLabels = new Map(spaces().flatMap(s => s.tabs).map(tab => [tab.id, tabLabel(tab, leadOf(tab.id, paneList))]));
     const labels = new Map(list.map(a => [a.address, tabLabels.get(a.tab) ?? (a.title || a.program?.name || "")]));
     const label = (a) => labels.get(a.address);
     const detail = new Map(list.map(a => [a.address, /^\d+$/.test(label(a)) ? null : label(a)]));
@@ -639,7 +496,6 @@ export default class Agents extends View {
     };
     const lines = new Map(list.map((a) => [a.address, lineOf(a)]));
     globalThis[LINES] = lines;
-    globalThis[Symbol.for("neos.agentRow")] = ROW;
     const info = (a) => infoLine(t, a.address, lines.get(a.address));
 
     const row = (a, i, subs = []) => {

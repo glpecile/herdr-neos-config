@@ -6,24 +6,10 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
+import { MONO, icon, RANK, SECTION, withShell, duration, statusMark, infoLine, agentLine, hasLine } from "./neos.js";
 import { agents, spaces, terminals, run, hc, theme, settings, props, closeOverlay, openOverlay, shared, setShared } from "herdr";
 
-const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
-
-// A Claude agent whose turn ended while a monitor or background command runs is
-// still working. The Agents panel (flare-scarab) keeps that list in "agents.shell".
-const withShell = (list) => {
-  const shell = new Set(shared("agents.shell") ?? []);
-  return list.map((a) => (shell.has(a.address) && (a.status === "done" || a.status === "idle") ? { ...a, status: "working", shell: true } : a));
-};
-const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
 const PICK = new Set(["agent", "ctx", "new", "space"]);
-
-// The Agents panel (flare-scarab) puts its row parts and each agent's line data on
-// globalThis; without the panel, agent rows stay one line.
-const KIT = () => globalThis[Symbol.for("neos.agentRow")];
-const lineOf = (a) => globalThis[Symbol.for("neos.agentLines")]?.get(a.address);
-const hasLine = (d) => Boolean(d && (d.msg || d.place || d.add || d.del || d.pr || d.ctx));
 
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
 
@@ -109,7 +95,7 @@ export default class Picker extends View {
       const rank = RANK[a.status] ?? 0;
       if (sec?.rank !== rank) out.push((sec = { kind: "sec", rank, status: a.status, count: 0 }));
       sec.count++;
-      out.push({ kind: "agent", a, h: KIT() && hasLine(lineOf(a)) ? 50 : 32 });
+      out.push({ kind: "agent", a, h: hasLine(agentLine(a.address)) ? 50 : 32 });
     }
     const listed = groups.filter((p) => p.ctxs.length);
     const add = (p) => {
@@ -133,11 +119,6 @@ export default class Picker extends View {
     else if (r.kind === "ctx") run("tab.select", { id: r.ctx.id });
     else if (r.kind === "new") run("tab.new");
     else if (r.kind === "space") run("space.new", { machine: r.machine ?? "" });
-  }
-
-  glyph(t, st) {
-    if (st === "working") return svg("icons/neos-clock.svg").size(12).flex_none().text_color(t.working).spin(1600);
-    return div().w(12).flex_none().text_color(t[st] ?? t.dim).child(st === "idle" ? "○" : st ? "●" : "·");
   }
 
   render() {
@@ -237,11 +218,10 @@ export default class Picker extends View {
           .child(div().w(12).child("+"))
           .child(label);
       }
-      const kit = KIT();
-      if (r.kind === "agent" && kit) {
+      if (r.kind === "agent") {
         const a = r.a;
-        const d = lineOf(a);
-        const pic = kit.icon(a.program, 16, t.foreground);
+        const d = agentLine(a.address);
+        const pic = icon(a.program, 16, t.foreground);
         return v_flex()
           .id(`pk-ag-${a.address}`)
           .mx(4)
@@ -259,30 +239,9 @@ export default class Picker extends View {
             .child(h_flex().flex_1().min_w(0).gap(5).items_center()
               .child(div().min_w(0).max_w(260).truncate().text_color(a.status === "idle" && !on ? t.muted : t.foreground).when(a.focused, (x) => x.font_semibold()).child(a.space_name))
               .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${a.tab_name}`)))
-            .when(Boolean(d?.since), (el) => el.child(div().flex_none().font_family(kit.MONO).text_size(10.5).text_color(a.status === "idle" ? t.dim : t[a.status] ?? t.dim).child(kit.duration(Date.now() - d.since))))
-            .child(kit.statusMark(t, a.status, true)))
-          .when(r.h > 32, (el) => el.child(kit.infoLine(t, `pk-${a.address}`, d)));
-      }
-      if (r.kind === "agent") {
-        const a = r.a;
-        return h_flex()
-          .id(`pk-ag-${a.address}`)
-          .mx(4)
-          .px(10)
-          .h(32)
-          .rounded(7)
-          .gap(10)
-          .items_center()
-          .cursor_pointer()
-          .when(on, (el) => el.bg(t.hover))
-          .hover((s) => s.bg(t.hover))
-          .on_click(() => this.go(r))
-          .child(this.glyph(t, a.status))
-          .child(div().flex_none().max_w(260).truncate().text_color(t.foreground).when(a.focused, (d) => d.font_semibold()).child(a.space_name))
-          .child(div().flex_1().truncate().text_color(t.dim).child(a.tab_name))
-          .when(a.status === "blocked", (el) => el.child(div().text_size(11).text_color(t.blocked).child("needs you")))
-          .when(a.status === "done", (el) => el.child(div().text_size(11).text_color(t.done).child("finished")))
-          .child(div().text_size(11).text_color(t.dim).child(a.program?.name ?? "agent"));
+            .when(Boolean(d?.since), (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).text_color(a.status === "idle" ? t.dim : t[a.status] ?? t.dim).child(duration(Date.now() - d.since))))
+            .child(statusMark(t, a.status, true)))
+          .when(r.h > 32, (el) => el.child(infoLine(t, `pk-${a.address}`, d)));
       }
       const who = r.mine.map((a) => a.program?.name ?? "agent").join(" · ");
       const here = r.w.active && r.ctx.active;
@@ -298,7 +257,7 @@ export default class Picker extends View {
         .when(on, (el) => el.bg(t.hover))
         .hover((s) => s.bg(t.hover))
         .on_click(() => this.go(r))
-        .child(this.glyph(t, r.ctx.status))
+        .child(statusMark(t, r.ctx.status, true))
         .child(div().flex_1().truncate().text_color(t.foreground).when(here, (d) => d.font_semibold()).child(r.ctx.name))
         .when(r.ctx.status === "blocked", (el) => el.child(div().text_size(11).text_color(t.blocked).child("needs you")))
         .when(r.ctx.status === "done", (el) => el.child(div().text_size(11).text_color(t.done).child("finished")))

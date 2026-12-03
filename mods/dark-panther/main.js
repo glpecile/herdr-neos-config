@@ -7,7 +7,8 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec } from "herdr";
+import { keyLabel } from "./neos.js";
+import { run, props, closeOverlay, openOverlay, theme, terminals, spaces, panes, exec } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s) {
@@ -89,17 +90,8 @@ function menuIcon(command, args) {
 }
 
 // The key bound to a command, for the hint on the right.
-function shortcut(name, args) {
-  // `pane.split:right` binds pane.split with { direction: "right" }.
-  const value = args && Object.values(args)[0];
-  const k = keys().find((b) => b.section === "global" && (b.action === name || b.action === `${name}:${value}`));
-  if (!k) return "";
-  // "cmd-shift-d" as "⌘⇧D".
-  const mac = window()?.platform === "macos";
-  const mod = { cmd: mac ? "⌘" : "Ctrl+", ctrl: mac ? "⌃" : "Ctrl+", shift: mac ? "⇧" : "Shift+", alt: mac ? "⌥" : "Alt+", option: mac ? "⌥" : "Alt+" };
-  const parts = k.keys.endsWith("--") ? [...k.keys.slice(0, -2).split("-"), "-"] : k.keys.split("-");
-  return parts.map((p) => mod[p.toLowerCase()] ?? p.toUpperCase()).join("");
-}
+// `pane.split:right` binds pane.split with { direction: "right" }.
+const shortcut = (name, args) => keyLabel(name, args && Object.values(args)[0]) ?? "";
 
 export default class Menu extends View {
   init(_props, cx) {
