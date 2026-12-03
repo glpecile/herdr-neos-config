@@ -24,12 +24,17 @@ export default class WorkspaceStatus extends View {
     const h = home(), dir = pane?.cwd;
     const cwd = dir && (dir === h ? "~" : dir.startsWith(h + "/") ? "~" + dir.slice(h.length) : dir);
     const branch = pane?.branch ?? space?.branch;
-    // The focused agent's PR as its Agents row has it (its folder's, or the last one it worked
-    // on, agent.pr), else the PR of the repo it last edited (agent.folder), else of this folder.
+    // A pane's PR as its Agents row has it (its folder's, or the last one it worked on,
+    // agent.pr), else the PR of the repo it last edited (agent.folder), else of its folder.
     const kit = globalThis[Symbol.for("neos.agentRow")], git = globalThis[Symbol.for("neos.folderGit")];
     const lines = globalThis[Symbol.for("neos.agentLines")];
-    const term = pane?.terminal && terminals().find((x) => x.address === pane.terminal);
-    const pr = lines?.get(pane?.terminal)?.pr ?? git?.get(term?.labels?.["agent.folder"])?.pr ?? git?.get(dir)?.pr;
+    const prOf = (p) => {
+      const term = p.terminal && terminals().find((x) => x.address === p.terminal);
+      return lines?.get(p.terminal)?.pr ?? git?.get(term?.labels?.["agent.folder"])?.pr ?? git?.get(p.cwd)?.pr;
+    };
+    // Every pane of this tab, the focused one first; panes on the same PR show it once.
+    const tabPanes = pane ? [pane, ...panes().filter((p) => p.tab === pane.tab && p !== pane)] : [];
+    const prs = [...new Map(tabPanes.map(prOf).filter(Boolean).map((pr) => [pr.url, pr])).values()];
     const key = this.paletteKey();
     // Every item is an icon and a word, muted; the clickable ones brighten on hover.
     const label = (icon, text) => h_flex().gap(6).items_center().child(svg(icon.includes("/") ? icon : `mods/workspace-chrome/${icon}.svg`).size(13)).child(text);
@@ -39,9 +44,9 @@ export default class WorkspaceStatus extends View {
       .when(Boolean(cwd), el => el.child(label("folder", cwd)))
       .when(Boolean(branch), el => el.child(label("branch", branch)))
       // The PR like the rest: its icon in the PR's color (checks, review, merged), then its number.
-      .when(Boolean(pr && kit), el => el.child(action("status-pr", h_flex().gap(6).items_center()
+      .when(Boolean(kit), el => el.children(prs.map((pr) => action(`status-pr-${pr.number}`, h_flex().gap(6).items_center()
         .child(svg("icons/git-pull-request.svg").size(13).text_color(kit.prColor(t, pr)))
-        .child(`#${pr.number}`), (_e, cx) => cx.open_url(pr.url)).tooltip(kit.prTip(pr))))
+        .child(`#${pr.number}`), (_e, cx) => cx.open_url(pr.url)).tooltip(kit.prTip(pr)))))
       .child(div().flex_1())
       .child(action("palette", label("icons/command.svg", "Commands"), () => run("app.palette"))
         .when(Boolean(key), (el) => el.child(div().text_color(t.dim).child(key))));
