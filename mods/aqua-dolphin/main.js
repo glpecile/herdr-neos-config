@@ -7,7 +7,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { MONO, icon, RANK, SECTION, withShell, duration, statusMark, infoLine, agentLine, hasLine } from "./neos.js";
-import { agents, spaces, terminals, run, hc, theme, settings, props, closeOverlay, openOverlay, shared, setShared } from "herdr";
+import { agents, spaces, terminals, run, hc, theme, settings, props, closeOverlay, openOverlay, shared, setShared, checking } from "herdr";
 
 const PICK = new Set(["agent", "ctx", "new", "space"]);
 
@@ -39,7 +39,7 @@ function spaceColor(t, p) {
 
 export default class Picker extends View {
   init(_props, cx) {
-    openOverlay({ mod: "dark-neos", kind: "window", frame: "none", width: 1, height: 1, props: { watch: "aqua-dolphin", target: props().overlay } });
+    if (!checking()) openOverlay({ mod: "dark-neos", kind: "window", frame: "none", width: 1, height: 1, props: { watch: "aqua-dolphin", target: props().overlay } });
     this.filter = "";
     this.input = InputState.new({ placeholder: "Go to a tab, space or agent…" });
     this.input.on("change", (_e, cx) => { this.filter = this.input.value(); this.at = 0; cx.notify(); });
