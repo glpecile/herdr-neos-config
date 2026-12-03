@@ -260,7 +260,7 @@ function infoLine(t, id, d) {
 // parts and the line data the panel last built; the status bar (glow-moss) its PR, with
 // prColor and prTip, from the folder → { add, del, pr } map this panel polls.
 const LINES = Symbol.for("neos.agentLines");
-globalThis[Symbol.for("neos.agentRow")] = { icon, statusMark, infoLine, prPill, prColor, prTip, duration, MONO };
+const ROW = { icon, statusMark, infoLine, prPill, prColor, prTip, duration, MONO };
 
 export default class Agents extends View {
   init(_props, cx) {
@@ -639,6 +639,7 @@ export default class Agents extends View {
     };
     const lines = new Map(list.map((a) => [a.address, lineOf(a)]));
     globalThis[LINES] = lines;
+    globalThis[Symbol.for("neos.agentRow")] = ROW;
     const info = (a) => infoLine(t, a.address, lines.get(a.address));
 
     const row = (a, i, subs = []) => {
