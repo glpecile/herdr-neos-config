@@ -16,9 +16,19 @@ export default class WorkspaceStatus extends View {
   init(_props, cx) {
     // The PR comes from the Agents panel's poll (flare-scarab), which doesn't redraw this bar.
     cx.timer.every(5000, (cx) => { this.offerResume(); cx.notify(); });
+    this.computer = "This computer";
+    this.readName(cx);
     cx.spawn(async () => {
       for (;;) if (await nextCommand() === "resume")
         for (const x of lost()) await hc(["send", x.address, `claude --resume ${x.labels["agent.session"]}`]);
+    });
+  }
+
+  // The computer's name, read at start and on a click on it.
+  readName(cx) {
+    cx.spawn(async (cx) => {
+      const r = await exec("scutil", ["--get", "ComputerName"]).catch(() => null) ?? await exec("hostname", ["-s"]).catch(() => null);
+      if (r?.code === 0 && r.stdout.trim()) { this.computer = r.stdout.trim(); cx.notify(); }
     });
   }
 
@@ -65,7 +75,7 @@ export default class WorkspaceStatus extends View {
     const label = (icon, text) => h_flex().gap(6).items_center().child(svg(icon.includes("/") ? icon : `mods/workspace-chrome/${icon}.svg`).size(13)).child(text);
     const action = (id, el, onClick) => el.id(id).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(onClick);
     return h_flex().size_full().px(14).gap(16).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8).text_color(t.muted)
-      .child(label(space?.machine ? "server" : "monitor", space?.machine ?? "This computer"))
+      .child(space?.machine ? label("server", space.machine) : action("computer", label("monitor", this.computer), (_e, cx) => this.readName(cx)))
       .when(Boolean(cwd), el => el.child(label("folder", cwd)))
       // In a repo with a web page: owner/name@branch, and a click opens the repo. Else the branch.
       .when(Boolean(repo), el => el.child(action("status-repo", label("icons/github.svg", repo.replace(/^https?:\/\/[^/]+\//, "") + (branch ? `@${branch}` : "")), (_e, cx) => cx.open_url(repo)).tooltip(repo)))

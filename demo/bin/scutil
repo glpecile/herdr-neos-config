@@ -1,0 +1,3 @@
+#!/bin/sh
+# Demo computer name for glow-moss.
+echo "Duel Disk"

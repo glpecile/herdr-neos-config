@@ -40,7 +40,7 @@ Each mod is a clone of a stock Herdr mod. Clones get no Herdr updates.
 
   ![flare-scarab](shots/flare-scarab.png)
 
-- `glow-moss` (clone of `workspace-status`): the status bar shows the computer, the focused pane's folder, its repo and branch as `owner/name@branch` after a GitHub icon (from the `origin` remote; a click opens the repo, and a folder with no web `origin` shows only the branch), then the PR of each pane in the focused tab, the focused one first and each PR once (a pull-request icon in the PR's color, then its number; a click opens it), and Commands (`icons/command.svg`). When a terminal with `agent.session` shows a shell (after a crash or reboot), it posts one Resume lost agents toast. The toast, or the palette entry of the same name, types `claude --resume <id>` into each such terminal.
+- `glow-moss` (clone of `workspace-status`): the status bar shows the computer's name (click it to read the name again), the focused pane's folder, its repo and branch as `owner/name@branch` after a GitHub icon (from the `origin` remote; a click opens the repo, and a folder with no web `origin` shows only the branch), then the PR of each pane in the focused tab, the focused one first and each PR once (a pull-request icon in the PR's color, then its number; a click opens it), and Commands (`icons/command.svg`). When a terminal with `agent.session` shows a shell (after a crash or reboot), it posts one Resume lost agents toast. The toast, or the palette entry of the same name, types `claude --resume <id>` into each such terminal.
 
   ![glow-moss](shots/glow-moss.png)
 
@@ -74,7 +74,7 @@ The clones load their icons from `mods/workspace-chrome/` (`neos-alius` from `mo
 
 ## Demo
 
-The shots come from a demo Herdr with Yu-Gi-Oh data: fake repos under `~/duels`, fake agents (`demo/agent.sh`) and a fake `gh` (`demo/bin/gh`). It has its own home, core (`HC_SESSION=nd`) and app home, so it never touches your window or terminals.
+The shots come from a demo Herdr with Yu-Gi-Oh data: fake repos under `~/duels`, fake agents (`demo/agent.sh`), a fake `gh` (`demo/bin/gh`) and a fake computer name (`demo/bin/scutil`). It has its own home, core (`HC_SESSION=nd`) and app home, so it never touches your window or terminals.
 
 ```sh
 demo/demo.sh up      # build it fresh and open the window
