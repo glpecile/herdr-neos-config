@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
-import { spaces, panes, focused, terminals, exec, readTextFile, watchFolder, theme, settings, window, setShared } from "herdr";
+import { spaces, panes, focused, terminals, agents, exec, readTextFile, watchFolder, theme, settings, window, setShared } from "herdr";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -55,6 +55,8 @@ function location() {
   return { cwd: folder || pane?.cwd || f?.cwd || space?.folder, on };
 }
 const key = () => JSON.stringify(location());
+// The focused terminal, when it runs an agent: comments on diff lines go there.
+const commentTarget = () => { const t = focused()?.terminal; return t && agents().some(a => a.address === t) ? t : null; };
 // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie):
 // the folder watch would see it, and every refresh would start the next one.
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
@@ -102,8 +104,32 @@ export default class Changes extends View {
     this.input.on("submit", (_e, cx) => this.commit(cx));
     this.input.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
     this.input.on("blur", (_e, cx) => { this.typing = false; cx.notify(); });
+    this.commentInput = InputState.new({ placeholder: "Comment for the agent" });
+    this.commentInput.on("submit", (_e, cx) => this.sendComment(cx));
     this.refresh(cx);
     cx.timer.every(500, cx => this.refreshIfDue(cx));
+  }
+
+  // Opens the comment field for one diff line.
+  startComment(row, terminal, cx) {
+    this.comment = { row, path: this.open, terminal };
+    this.commentInput.set_value("");
+    this.commentInput.focus();
+    cx.notify();
+  }
+
+  // Pastes `path:line comment` into the agent's terminal and presses Enter.
+  sendComment(cx) {
+    const c = this.comment, text = this.commentInput.value().trim();
+    if (!c || !text) return;
+    this.comment = null; this.note = null;
+    cx.spawn(async cx => {
+      const r = await exec("hc", ["send", c.terminal, `${c.path}:${c.row.number} ${text}`], { timeout: 120000 }).catch(e => ({ code: 1, stderr: String(e) }));
+      if (r.code !== 0) this.note = `Comment not sent: ${(r.stderr || r.stdout || "").trim()}`;
+      cx.notify();
+    });
+    this.handle.focus();
+    cx.notify();
   }
 
   // The Changes button in the tab bar (brave-neos) shows these counts too. Called
@@ -161,7 +187,7 @@ export default class Changes extends View {
     if (visiting) {
       this.context?.watch?.pending?.cancel();
       this.context = { key: next, on, dirtyAt: 0 }; this.root = null; this.files = []; this.open = null;
-      this.setLines([]); this.message = ""; this.input.set_value(""); this.error = null; this.note = null; this.closed = false; this.limited = false;
+      this.setLines([]); this.message = ""; this.input.set_value(""); this.error = null; this.note = null; this.closed = false; this.limited = false; this.comment = null;
       this.loading = false;
     }
     // A load left behind in another folder (a slow git, a read that never ends) must not hold this one.
@@ -300,11 +326,11 @@ export default class Changes extends View {
 
   gutter(size) { return Math.ceil(this.gutterChars * charWidth(size)) + 2; }
 
-  diffRow({ kind, number, text }, t, size) {
-    const height = rowHeight(size);
+  diffRow(row, t, size, target) {
+    const { kind, number, text } = row, height = rowHeight(size);
     if (kind === "@") return div().w_full().px(12).h(height).flex_none().truncate().bg(t.raised).text_color(t.dim).child(text);
-    return h_flex().w_full().h(height).flex_none().gap(10).when(kind === "+", (e) => e.bg(t.ansi2 + "18")).when(kind === "-", (e) => e.bg(t.ansi1 + "18"))
-      .child(div().w(this.gutter(size)).flex_none().text_right().text_color(t.dim).child(number === undefined ? "" : String(number)))
+    return h_flex().w_full().h(height).flex_none().gap(10).when(kind === "+", (e) => e.bg(t.ansi2 + "18")).when(kind === "-", (e) => e.bg(t.ansi1 + "18")).when(this.comment?.row === row, (e) => e.bg(t.selected)).when(Boolean(target && number !== undefined), (e) => e.cursor_pointer())
+      .child(div().w(this.gutter(size)).flex_none().text_right().text_color(this.comment?.row === row ? t.accent : t.dim).child(number === undefined ? "" : String(number)))
       .child(div().flex_1().min_w(0).truncate().child(text));
   }
 
@@ -315,7 +341,8 @@ export default class Changes extends View {
     const enabled = Boolean(this.message.trim() && this.root && !this.busy && !this.loading);
     return v_flex().id("changes").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13).track_focus(this.handle)
       .on_key_down((e, cx) => {
-        if (e.key === "escape" && this.typing) { this.typing = false; this.handle.focus(); cx.stop_propagation(); cx.notify(); }
+        if (e.key === "escape" && this.comment) { this.comment = null; this.handle.focus(); cx.stop_propagation(); cx.notify(); }
+        else if (e.key === "escape" && this.typing) { this.typing = false; this.handle.focus(); cx.stop_propagation(); cx.notify(); }
       })
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().font_semibold().child("Changes"))
@@ -335,11 +362,15 @@ export default class Changes extends View {
       .child(div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
         .child(div().id("changes-diff-x").size_full().overflow_x_scrollbar()
           .child(div().w_full().min_w(Math.max(300, this.longest * charWidth(size) + this.gutter(size) + 20)).h_full().child(v_virtual_list("changes-diff", this.rows.length, rowHeight(size), (i) => String(i),
-            (range) => this.rows.slice(range.start, range.end).map((row) => this.diffRow(row, t, size))).size_full())))
+            (range) => { const target = commentTarget(); return this.rows.slice(range.start, range.end).map((row) => this.diffRow(row, t, size, target)); }).size_full()
+            .on_item_click((i, cx) => { const row = this.rows[i], target = commentTarget(); if (target && row?.number !== undefined) this.startComment(row, target, cx); }))))
         .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
         .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(6).px(12).text_size(11).text_color(t.dim).child("Select a file to view its changes"))))
       .when(Boolean(this.note), (e) => e.child(div().px(10).pb(8).text_size(11).text_color(t.ansi1).child(this.note)))
-      .child(h_flex().flex_none().p(10).gap(8).border_t(1).border_color(t.border)
+      .when(Boolean(this.comment), (e) => e.child(h_flex().flex_none().px(10).pt(10).gap(8).items_center().border_t(1).border_color(t.border)
+        .child(div().max_w(160).truncate().text_size(11).text_color(t.dim).child(`${this.comment.path.split("/").pop()}:${this.comment.row.number}`))
+        .child(div().id("comment").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(8).border_1().border_color(t.accent).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.commentInput).h_full().text_size(12).text_color(t.foreground)))))
+      .child(h_flex().flex_none().p(10).gap(8).border_t(this.comment ? 0 : 1).border_color(t.border)
         .child(div().id("commit-message").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(8).border_1().border_color(this.typing ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.input).h_full().text_size(12).text_color(t.foreground)))
         .child(div().id("commit").h(32).px(14).flex().items_center().rounded(8).bg(enabled ? t.solid : t.raised).text_color(enabled ? t.solid_foreground : t.dim).text_size(12).when(enabled, (e) => e.cursor_pointer()).on_click((_e, cx) => this.commit(cx)).child(this.busy ? "Committing…" : "Commit")));
   }
