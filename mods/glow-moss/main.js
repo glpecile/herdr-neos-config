@@ -1,12 +1,27 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { tilde, keyLabel, prColor, prTip, agentLine } from "./neos.js";
-import { spaces, theme, run, panes, terminals } from "herdr";
+import { spaces, theme, run, panes, terminals, notify, nextCommand, hc } from "herdr";
+
+// Terminals whose Claude session (agent.session, set by claude/hooks/herdr-folder.sh) now shows a shell.
+const lost = () => terminals().filter((x) => x.state === "live" && x.program?.shell && x.labels?.["agent.session"]);
 
 export default class WorkspaceStatus extends View {
   init(_props, cx) {
     // The PR comes from the Agents panel's poll (flare-scarab), which doesn't redraw this bar.
-    cx.timer.every(5000, (cx) => cx.notify());
+    cx.timer.every(5000, (cx) => { this.offerResume(); cx.notify(); });
+    cx.spawn(async () => {
+      for (;;) if (await nextCommand() === "resume")
+        for (const x of lost()) await hc(["send", x.address, `claude --resume ${x.labels["agent.session"]}`]);
+    });
+  }
+
+  // One toast each time a new lost session shows up.
+  offerResume() {
+    const now = lost().map((x) => `${x.address} ${x.labels["agent.session"]}`);
+    if (now.some((k) => !this.told?.has(k)))
+      notify({ title: "Resume lost agents", body: `${now.length} Claude ${now.length === 1 ? "session" : "sessions"} stopped. Click to resume.`, level: "warning", timeout: 60000, action: { name: "glow-moss.resume" } });
+    this.told = new Set(now);
   }
 
   render() {
