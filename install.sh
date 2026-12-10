@@ -5,6 +5,10 @@ shopt -s nullglob
 cd "$(dirname "$0")"
 DEST="$HOME/.config/herdr-app"
 
+for link in "$DEST"/*.json "$DEST"/{themes,layouts,icons,mods}/*; do
+  [[ -L $link && ! -e $link && $(readlink "$link") == "$PWD"/* ]] && rm "$link" && echo "pruned: $link"
+done
+
 for src in settings.json keys.json themes/*.json layouts/*.json icons/*.svg mods/*/; do
   src=${src%/}
   dst="$DEST/$src"
