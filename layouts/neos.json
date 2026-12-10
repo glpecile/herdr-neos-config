@@ -159,6 +159,16 @@
           "size": {
             "px": 28
           }
+        },
+        {
+          "id": "tab-keys",
+          "type": "block",
+          "content": {
+            "mod": "air-neos"
+          },
+          "size": {
+            "px": 0
+          }
         }
       ],
       "resizable": false
