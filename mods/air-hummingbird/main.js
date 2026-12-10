@@ -1,23 +1,18 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { narrow, keyLabel } from "./neos.js";
+import { narrow, keyLabel, button } from "./neos.js";
 import { theme, run, props, window, updates } from "herdr";
 
 export default class WorkspaceChrome extends View {
-  button(id, label, action) {
-    const t = theme();
-    return div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(action).child(label);
-  }
   render() {
     const t = theme();
     const collapsed = narrow();
     if (props()?.footer) {
       const icon = (name) => svg(`mods/workspace-chrome/${name}.svg`).size(14);
       return h_flex().size_full().bg(t.chrome).border_t(1).border_color(t.border).px(8).items_center().justify_between()
-        .child(this.button("settings", icon("settings"), () => run("app.settings")).relative().tooltip("Settings")
+        .child(button(t, "settings", () => run("app.settings"), icon("settings")).relative().tooltip("Settings")
           .when(Boolean(updates().app.ready), el => el.child(div().absolute().top(4).right(4).size(6).rounded_full().bg(t.accent))))
-        .child(this.button("machine", icon("plus"), () => run("mod.open", { name: "machine-add" })).tooltip("Add machine"));
+        .child(button(t, "machine", () => run("mod.open", { name: "machine-add" }), icon("plus")).tooltip("Add machine"));
     }
     if (collapsed) return div().size_full().bg(t.chrome);
     const key = keyLabel("mod.open:aqua-dolphin");

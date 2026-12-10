@@ -3,7 +3,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { MONO, find, narrow, chevron, leadOf, label as tabLabel, icon, RANK, SECTION, withShell, duration, statusMark, prColor, prTip, prPill, infoLine } from "./neos.js";
+import { MONO, find, narrow, chevron, button, treeLine, leadOf, label as tabLabel, icon, RANK, SECTION, withShell, duration, statusMark, prColor, prTip, prPill, infoLine } from "./neos.js";
 import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, setBadge, home, readTextFile, watchFolder, checking, exec } from "herdr";
 
 // Claude Code reports done when its turn ends, also while a monitor or a background
@@ -281,23 +281,8 @@ export default class Agents extends View {
 
   // Under Idle, centered: IDLE more rows, all of them, or back to the first IDLE.
   more(t, total) {
-    const button = (id, label, icon, limit) => h_flex()
-      .id(id)
-      .h(22)
-      .px(6)
-      .gap(4)
-      .items_center()
-      .rounded(6)
-      .text_size(11)
-      .text_color(t.dim)
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .on_click((_e, cx) => {
-        this.idleLimit = limit;
-        cx.notify();
-      })
-      .when(Boolean(icon), (el) => el.child(svg(icon).size(11).flex_none()))
-      .child(label);
+    const more = (id, label, icon, limit) => button(t, id, (_e, cx) => { this.idleLimit = limit; cx.notify(); },
+      [icon && svg(icon).size(11).flex_none(), label], { variant: "text", tone: t.dim });
     return h_flex()
       .h(28)
       .px(2)
@@ -307,10 +292,10 @@ export default class Agents extends View {
       .justify_center()
       .children([
         ...(this.idleLimit < total ? [
-          button("idle-more", "Show more", "mods/workspace-chrome/chevron-down.svg", this.idleLimit + IDLE),
-          button("idle-all", `Show all ${total}`, null, Infinity),
+          more("idle-more", "Show more", "mods/workspace-chrome/chevron-down.svg", this.idleLimit + IDLE),
+          more("idle-all", `Show all ${total}`, null, Infinity),
         ] : []),
-        ...(this.idleLimit > IDLE ? [button("idle-less", "Show less", "icons/chevron-up.svg", IDLE)] : []),
+        ...(this.idleLimit > IDLE ? [more("idle-less", "Show less", "icons/chevron-up.svg", IDLE)] : []),
       ]);
   }
 
@@ -325,7 +310,7 @@ export default class Agents extends View {
     return kids.flatMap((k, i) => {
       const last = i === kids.length - 1 && !more;
       return [
-        { t: k, lines: [...lead, last ? "└" : "├"] },
+        { t: k, lines: [...lead, last ? "└" : "├"], first: i === 0 },
         ...this.tree(all, k.address, [...lead, last ? "" : "│"]),
       ];
     });
@@ -349,16 +334,15 @@ export default class Agents extends View {
       .when(on, (el) => el.bg(t.raised))
       .hover((s) => s.bg(t.hover))
       .on_click(() => this.peek(k.address))
-      .children(this.lines(t, s.lines))
+      .children(this.lines(t, s))
       .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
       .child(div().flex_1().truncate().text_color(on ? t.foreground : t.muted).child(k.name || k.template || k.program?.name || k.address))
       .child(this.status(t, { status: st }, compact));
   }
 
-  lines(t, ls) {
-    return ls.map(l => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
-      .when(Boolean(l), el => el.border_l(1.5).border_color(t.input))
-      .when(l === "└" || l === "├", el => el.border_b(1.5).rounded_bl(6)));
+  // A first row's own column reaches up under the row above.
+  lines(t, s) {
+    return s.lines.map((l, i) => treeLine(t, l, { width: 13, mid: 13, rise: s.first && i === s.lines.length - 1 ? 4 : 0 }));
   }
 
   // A shell or monitor the agent runs: its command and how long it has run.
@@ -377,7 +361,7 @@ export default class Agents extends View {
       .hover((el) => el.bg(t.hover))
       .tooltip(`${monitor ? "Monitor" : "Shell"}: ${j.cmd}`)
       .on_click(() => run("pane.focus", { pane: j.pane }))
-      .children(this.lines(t, s.lines))
+      .children(this.lines(t, s))
       .child(svg(`mods/workspace-chrome/${monitor ? "monitor" : "terminal"}.svg`).size(14).mr(8).flex_none().text_color(t.muted))
       .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(j.cmd.split("\n")[0].replace(/^cd \S+ && /, "")))
       .child(div().flex_none().ml(6).text_size(11).text_color(t.dim).child(duration(now - j.since)));
@@ -414,9 +398,10 @@ export default class Agents extends View {
 
     const withKids = (a, i) => {
       const jobs = collapsed ? [] : this.jobs.get(a.address) ?? [];
-      const subs = collapsed ? [] : [
-        ...this.tree(all, a.address, [], jobs.length > 0),
-        ...jobs.map((j, n) => ({ job: { ...j, pane: a.pane }, lines: [n === jobs.length - 1 ? "└" : "├"] })),
+      const kids = collapsed ? [] : this.tree(all, a.address, [], jobs.length > 0);
+      const subs = [
+        ...kids,
+        ...jobs.map((j, n) => ({ job: { ...j, pane: a.pane }, lines: [n === jobs.length - 1 ? "└" : "├"], first: n === 0 && !kids.length })),
       ];
       const r = row(a, i, subs);
       if (!this.opened.has(a.address)) return [r];

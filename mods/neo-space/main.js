@@ -8,7 +8,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { MONO, narrow, tilde, chevron, leadOf, label, icon } from "./neos.js";
+import { MONO, narrow, tilde, chevron, button, treeLine, leadOf, label, icon } from "./neos.js";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
@@ -489,14 +489,8 @@ export default class Spaces extends View {
         const mark = icon(lead?.program, 13, t.muted);
         const last = n === tabs.length - 1;
         return h_flex().id(`space-tab-${tab.id}`).h(24).flex_none().pr(4).items_center()
-          // A tree: one straight stem with a straight branch to each tab (├), and a rounded
-          // elbow only at the last (└). The first starts a little higher, under the chevron.
-          .child(div().relative().w(guide + 12).h_full().flex_none()
-            .when(!last, (el) => el
-              .child(div().absolute().left(guide).top(n ? 0 : -4).bottom(0).w(1.5).bg(t.input))
-              .child(div().absolute().left(guide).top(11.25).w(9).h(1.5).bg(t.input)))
-            .when(last, (el) => el.child(div().absolute().left(guide).top(n ? 0 : -4).w(9).h(n ? 12.75 : 16.75)
-              .border_l(1.5).border_b(1.5).rounded_bl(6).border_color(t.input))))
+          // The first starts a little higher, under the chevron.
+          .child(treeLine(t, last ? "└" : "├", { at: guide, rise: n ? 0 : 4 }))
           .child(h_flex().id(`space-tab-in-${tab.id}`).flex_1().min_w(0).h_full().px(6).gap(7).items_center().rounded(6)
             .text_size(12).text_color(on ? t.foreground : t.muted)
             .when(on, (el) => el.bg(t.selected))
@@ -565,8 +559,7 @@ export default class Spaces extends View {
     return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
       .child(h_flex().h(24).pl(16).pr(12).items_center().justify_between().text_size(11.5).text_color(t.dim)
         .when(!collapsed, el => el.child("Spaces"))
-        .child(div().id("space-new").size(22).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
-          .on_click(() => run("space.new")).child(svg("mods/workspace-chrome/plus.svg").size(14))))
+        .child(button(t, "space-new", () => run("space.new"), svg("mods/workspace-chrome/plus.svg").size(14), { variant: "small", tone: t.dim })))
       .child(div().flex_1().min_h(0).relative().overflow_hidden()
         .child(v_flex().id("space-list").size_full().px(8).pb(6).overflow_y_scrollbar().mode("scrolling").track_scroll(this.scroll)
           // The offset settles after the wheel event's frame: look again a frame later.

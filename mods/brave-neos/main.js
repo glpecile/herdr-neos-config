@@ -2,7 +2,7 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 // Clone of the shipped tabs mod. Rename (double-click, the dark-panther menu,
 // or the "brave-neos.rename" key) starts with the name the tab shows, selected.
-import { find, leadOf, label, icon } from "./neos.js";
+import { find, leadOf, label, icon, button } from "./neos.js";
 import { spaces, run, openOverlay, theme, window, shared, layout, settings, nextCommand } from "herdr";
 
 // Herdr's own rename starts empty on a tab it named; start with what the tab shows.
@@ -87,8 +87,6 @@ export default class Tabs extends View {
       if (active >= 0) this.scroll.scroll_to_item(active);
     }
     const stop = (_e, cx) => cx.stop_propagation();
-    const button = (id, label, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
-      .on_mouse_down("left", stop).on_click(action).child(label);
     const item = (c, i) => {
       const lead = leadOf(c.id);
       const program = lead?.program;
@@ -143,11 +141,11 @@ export default class Tabs extends View {
       .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().track_scroll(this.scroll)
         .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })
         .children(shown.map(item)))
-      .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
+      .child(button(t, "tab-new", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }), "+", { tone: t.dim }))
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
-      .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
-        .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
-        .child(button("close-window", w.platform === "windows" ? svg("mods/tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
+      .when(w?.buttons, el => el.child(button(t, "minimize", () => run("window.minimize"), w.platform === "windows" ? svg("mods/tabs/win-min.svg").size(16) : "−", { tone: t.dim }))
+        .child(button(t, "maximize", () => run("window.maximize"), w.platform === "windows" ? svg(`mods/tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", { tone: t.dim }))
+        .child(button(t, "close-window", () => run("window.close"), w.platform === "windows" ? svg("mods/tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), { tone: t.dim })));
   }
 }

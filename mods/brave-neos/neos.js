@@ -37,6 +37,28 @@ export const tilde = (path) => {
 
 export const chevron = (open, size = 11) => svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(size).flex_none();
 
+// A quiet button that brightens on hover. variant: "icon" a 26 px square, "small" a
+// 22 px square, "text" a 22 px high label. `content`: an element, a string or a list.
+export function button(t, id, onClick, content, { variant = "icon", tone = t.muted } = {}) {
+  const el = h_flex().id(id).flex_none().items_center().rounded(6).text_color(tone).cursor_pointer()
+    .hover((s) => s.bg(t.hover).text_color(t.foreground))
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click(onClick)
+    .children([content].flat().filter((c) => c != null && c !== false));
+  return variant === "text" ? el.h(22).px(6).gap(4).text_size(11) : el.size(variant === "small" ? 22 : 26).justify_center();
+}
+
+// One column of a tree line, as tall as its row: "│" a stem, "├" a stem with a branch,
+// "└" the last branch as a rounded elbow, "" nothing. at: the stem's x in the column;
+// mid: the branch's y; rise: how far the stem reaches up into the row above.
+export function treeLine(t, kind, { at = 0, width = at + 12, mid = 12, rise = 0 } = {}) {
+  const cell = div().relative().w(width).h_full().flex_none();
+  if (kind === "└") return cell.child(div().absolute().left(at).top(-rise).w(9).h(mid + rise + 0.75).border_l(1.5).border_b(1.5).rounded_bl(6).border_color(t.input));
+  if (kind !== "│" && kind !== "├") return cell;
+  return cell.child(div().absolute().left(at).top(-rise).bottom(0).w(1.5).bg(t.input))
+    .when(kind === "├", (el) => el.child(div().absolute().left(at).top(mid - 0.75).w(9).h(1.5).bg(t.input)));
+}
+
 // Tabs
 
 // Drops a status glyph, keeps a leading bracket or quote.
