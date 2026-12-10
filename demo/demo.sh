@@ -4,10 +4,10 @@
 #   demo/demo.sh env     print its environment: eval "$(demo/demo.sh env)", then herdr-app and hc talk to it
 #   demo/demo.sh shoot   up, save the README shots to shots/, down
 #   demo/demo.sh down    close the window and stop its core
-# NEOS_DEMO picks its folder (default /tmp/neos-demo). Keep it short: the core socket path is capped at 103 bytes.
+# NEOS_DEMO picks its folder (default /private/tmp/neos-demo, a real path: Herdr shows resolved folders). Keep it short: the core socket path is capped at 103 bytes.
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
-D=${NEOS_DEMO:-/tmp/neos-demo}
+D=${NEOS_DEMO:-/private/tmp/neos-demo}
 H=$D/home
 REAL=$HOME
 W=1280 # window width in points; crops are in points
