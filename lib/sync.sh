@@ -7,7 +7,7 @@ for main in mods/*/main.js; do
   grep -q '"./neos.js"' "$main" || continue
   copy="${main%main.js}neos.js"
   cmp -s lib/neos.js "$copy" && continue
-  if [ "$1" = --check ]; then echo "stale: herdr/$copy"; status=1
-  else cp lib/neos.js "$copy" && echo "copied: herdr/$copy"; fi
+  if [ "$1" = --check ]; then echo "stale: $copy"; status=1
+  else cp lib/neos.js "$copy" && echo "copied: $copy"; fi
 done
 exit $status

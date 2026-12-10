@@ -1,5 +1,5 @@
 // UI parts and helpers shared by the neos mods. Edit it here, then run
-// herdr/lib/sync.sh: it copies this file into each mod that imports "./neos.js".
+// lib/sync.sh: it copies this file into each mod that imports "./neos.js".
 
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
