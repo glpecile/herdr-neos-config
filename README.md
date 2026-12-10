@@ -40,7 +40,7 @@ Each mod is a clone of a stock Herdr mod. Clones get no Herdr updates.
 
   ![flare-scarab](shots/flare-scarab.png)
 
-- `glow-moss` (clone of `workspace-status`): the status bar shows the computer, the focused pane's folder and branch, its repo (a GitHub icon, then `owner/name` from the `origin` remote; a click opens it), then the PR of each pane in the focused tab, the focused one first and each PR once (a pull-request icon in the PR's color, then its number; a click opens it), and Commands (`icons/command.svg`). When a terminal with `agent.session` shows a shell (after a crash or reboot), it posts one Resume lost agents toast. The toast, or the palette entry of the same name, types `claude --resume <id>` into each such terminal.
+- `glow-moss` (clone of `workspace-status`): the status bar shows the computer, the focused pane's folder, its repo and branch as `owner/name@branch` after a GitHub icon (from the `origin` remote; a click opens the repo, and a folder with no web `origin` shows only the branch), then the PR of each pane in the focused tab, the focused one first and each PR once (a pull-request icon in the PR's color, then its number; a click opens it), and Commands (`icons/command.svg`). When a terminal with `agent.session` shows a shell (after a crash or reboot), it posts one Resume lost agents toast. The toast, or the palette entry of the same name, types `claude --resume <id>` into each such terminal.
 
   ![glow-moss](shots/glow-moss.png)
 

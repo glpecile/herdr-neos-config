@@ -67,9 +67,9 @@ export default class WorkspaceStatus extends View {
     return h_flex().size_full().px(14).gap(16).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8).text_color(t.muted)
       .child(label(space?.machine ? "server" : "monitor", space?.machine ?? "This computer"))
       .when(Boolean(cwd), el => el.child(label("folder", cwd)))
-      .when(Boolean(branch), el => el.child(label("branch", branch)))
-      // The repo's web page as owner/name; a click opens it.
-      .when(Boolean(repo), el => el.child(action("status-repo", label("icons/github.svg", repo?.replace(/^https?:\/\/[^/]+\//, "")), (_e, cx) => cx.open_url(repo)).tooltip(repo)))
+      // In a repo with a web page: owner/name@branch, and a click opens the repo. Else the branch.
+      .when(Boolean(repo), el => el.child(action("status-repo", label("icons/github.svg", repo.replace(/^https?:\/\/[^/]+\//, "") + (branch ? `@${branch}` : "")), (_e, cx) => cx.open_url(repo)).tooltip(repo)))
+      .when(!repo && Boolean(branch), el => el.child(label("branch", branch)))
       // The PR like the rest: its icon in the PR's color (checks, review, merged), then its number.
       .children(prs.map((pr) => action(`status-pr-${pr.number}`, h_flex().gap(6).items_center()
         .child(svg("icons/git-pull-request.svg").size(13).text_color(prColor(t, pr)))
