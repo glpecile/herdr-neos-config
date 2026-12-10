@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, setShared } from "herdr";
+import { spaces, panes, focused, terminals, exec, readTextFile, watchFolder, theme, settings, window, setShared } from "herdr";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -46,14 +46,13 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
   return null;
 }
 
-// Terminal address -> its `agent.folder` label: the repo the agent in it last edited (claude/hooks/herdr-folder.sh).
-const agentFolders = new Map();
-
 function location() {
   const space = spaces().find((s) => s.active), f = focused();
   const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;
   const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
-  return { cwd: agentFolders.get(f?.terminal) || pane?.cwd || f?.cwd || space?.folder, on };
+  // The focused terminal's `agent.folder` label: the repo the agent in it last edited (claude/hooks/herdr-folder.sh).
+  const folder = f?.terminal ? terminals().find(t => t.address === f.terminal)?.labels?.["agent.folder"] : null;
+  return { cwd: folder || pane?.cwd || f?.cwd || space?.folder, on };
 }
 const key = () => JSON.stringify(location());
 // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie):
@@ -105,24 +104,6 @@ export default class Changes extends View {
     this.input.on("blur", (_e, cx) => { this.typing = false; cx.notify(); });
     this.refresh(cx);
     cx.timer.every(500, cx => this.refreshIfDue(cx));
-    cx.timer.every(2000, cx => this.readAgentFolder(cx));
-  }
-
-  readAgentFolder(cx) {
-    const terminal = focused()?.terminal;
-    if (!terminal || this.readingLabel || window()?.active === false) return;
-    this.readingLabel = true;
-    cx.spawn(async cx => {
-      try {
-        const r = await exec("hc", ["get", terminal, "--json"]);
-        if (r.code !== 0) return;
-        const folder = JSON.parse(r.stdout).labels?.["agent.folder"] || null;
-        if (folder === (agentFolders.get(terminal) ?? null)) return;
-        if (folder) agentFolders.set(terminal, folder); else agentFolders.delete(terminal);
-        this.refresh(cx);
-      } catch {}
-      finally { this.readingLabel = false; }
-    });
   }
 
   // The Changes button in the tab bar (brave-neos) shows these counts too. Called
