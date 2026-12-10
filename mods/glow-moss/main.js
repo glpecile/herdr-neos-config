@@ -1,9 +1,15 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { tilde, keyLabel, prColor, prTip, agentLine } from "./neos.js";
-import { spaces, theme, run, panes, terminals, notify, nextCommand, hc } from "herdr";
+import { spaces, theme, run, panes, terminals, notify, nextCommand, hc, exec } from "herdr";
 
 // Terminals whose Claude session (agent.session, set by claude/hooks/herdr-folder.sh) now shows a shell.
+// An origin URL as a web page: git@host:o/r.git and ssh://git@host/o/r.git become https://host/o/r.
+const webUrl = (u) => {
+  const url = u.replace(/\.git$/, "").replace(/^git@([^:]+):/, "https://$1/").replace(/^ssh:\/\/(?:[^@]+@)?([^/:]+)(?::\d+)?\//, "https://$1/");
+  return /^https?:\/\//.test(url) ? url : null;
+};
+
 const lost = () => terminals().filter((x) => x.state === "live" && x.program?.shell && x.labels?.["agent.session"]);
 
 export default class WorkspaceStatus extends View {
@@ -24,11 +30,25 @@ export default class WorkspaceStatus extends View {
     this.told = new Set(now);
   }
 
-  render() {
+  // The origin of each folder, read once: a web URL or null.
+  repoOf(dir, cx) {
+    this.repos ??= new Map();
+    if (dir && !this.repos.has(dir)) {
+      this.repos.set(dir, null);
+      cx.spawn(async (cx) => {
+        const r = await exec("git", ["config", "--get", "remote.origin.url"], { cwd: dir }).catch(() => null);
+        if (r?.code === 0 && webUrl(r.stdout.trim())) { this.repos.set(dir, webUrl(r.stdout.trim())); cx.notify(); }
+      });
+    }
+    return this.repos.get(dir);
+  }
+
+  render(cx) {
     const t = theme();
     const space = spaces().find(s => s.active);
     const pane = panes().find((p) => p.focused);
     const cwd = tilde(pane?.cwd);
+    const repo = space?.machine ? null : this.repoOf(pane?.cwd, cx);
     const branch = pane?.branch ?? space?.branch;
     // A pane's PR as its Agents row has it (its folder's, or the last one it worked on,
     // agent.pr), else the PR of the repo it last edited (agent.folder), else of its folder.
@@ -48,6 +68,8 @@ export default class WorkspaceStatus extends View {
       .child(label(space?.machine ? "server" : "monitor", space?.machine ?? "This computer"))
       .when(Boolean(cwd), el => el.child(label("folder", cwd)))
       .when(Boolean(branch), el => el.child(label("branch", branch)))
+      // The repo's web page as owner/name; a click opens it.
+      .when(Boolean(repo), el => el.child(action("status-repo", label("icons/github.svg", repo?.replace(/^https?:\/\/[^/]+\//, "")), (_e, cx) => cx.open_url(repo)).tooltip(repo)))
       // The PR like the rest: its icon in the PR's color (checks, review, merged), then its number.
       .children(prs.map((pr) => action(`status-pr-${pr.number}`, h_flex().gap(6).items_center()
         .child(svg("icons/git-pull-request.svg").size(13).text_color(prColor(t, pr)))

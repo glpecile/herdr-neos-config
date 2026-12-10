@@ -3,6 +3,8 @@
 set -euo pipefail
 R=$HOME/duels
 rm -rf "$R" && mkdir -p "$R/.origins"
+# Origins read as https://github.com/kaiba-corp/<name>.git and live in $R/.origins.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$R/.origins/.insteadOf" GIT_CONFIG_VALUE_0=https://github.com/kaiba-corp/
 export GIT_AUTHOR_NAME=Yugi GIT_AUTHOR_EMAIL=yugi@kaiba.corp GIT_COMMITTER_NAME=Yugi GIT_COMMITTER_EMAIL=yugi@kaiba.corp
 
 # code <file>: 12 to 31 lines that read like TypeScript
@@ -44,7 +46,7 @@ commit() { for f in "$@"; do mkdir -p "$(dirname "$f")"; code "$f" >> "$f"; done
 repo() {
   local name=$1 branch=$2 ahead=$3 behind=$4 i; shift 4
   git init -q --bare -b main "$R/.origins/$name.git"
-  git clone -q "$R/.origins/$name.git" "$R/$name" 2>/dev/null
+  git clone -q "https://github.com/kaiba-corp/$name.git" "$R/$name" 2>/dev/null
   cd "$R/$name"
   commit README.md src/index.ts && git push -q origin main && git remote set-head origin main
   if [[ $branch != main ]]; then
