@@ -40,15 +40,38 @@ export function canPlay_${n}(duel: Duel) {
 export default ${n};
 TS
 }
-commit() { for f in "$@"; do mkdir -p "$(dirname "$f")"; code "$f" >> "$f"; done; git add -A; git commit -qm "update $*"; }
+# tick: moves the commit clock 2/5 of the way to now, so a repo's dates run from two days ago to minutes ago
+tick() { when=$((when + ($(date +%s) - when) * 2 / 5)); export GIT_AUTHOR_DATE="$when +0000" GIT_COMMITTER_DATE="$when +0000"; }
+# commit <files...>: the subject is $m when set
+commit() { for f in "$@"; do mkdir -p "$(dirname "$f")"; code "$f" >> "$f"; done; git add -A; tick; git commit -qm "${m:-update $*}"; }
+
+# story_<name>: more history on main before the work branch, run by repo when defined
+story_blue_eyes() {
+  git checkout -qb feat/summon
+  m="Normal summon from the hand" commit src/summon.ts
+  m="Tribute two monsters for level 7 and up" commit src/tribute.ts
+  git checkout -q main
+  m="Life points start at 8000" commit src/life.ts
+  tick; git merge -q --no-ff -m "Merge feat/summon: tribute summons" feat/summon
+  git branch -qd feat/summon
+  git tag v1.0
+  m="Shuffle the deck before each duel" commit src/shuffle.ts
+  git push -q origin main --tags
+  git checkout -qb feat/ritual
+  m="Ritual summon with Black Luster Soldier" commit src/ritual.ts
+  git push -q origin feat/ritual
+  git checkout -q main && git branch -qD feat/ritual
+}
 
 # repo <name> <branch> <ahead> <behind> [uncommitted files...]
 repo() {
   local name=$1 branch=$2 ahead=$3 behind=$4 i; shift 4
+  when=$(($(date +%s) - 2 * 86400))
   git init -q --bare -b main "$R/.origins/$name.git"
   git clone -q "https://github.com/kaiba-corp/$name.git" "$R/$name" 2>/dev/null
   cd "$R/$name"
   commit README.md src/index.ts && git push -q origin main && git remote set-head origin main
+  if declare -F "story_${name//-/_}" >/dev/null; then "story_${name//-/_}"; fi
   if [[ $branch != main ]]; then
     git checkout -qb "$branch"
     commit src/deck.ts
