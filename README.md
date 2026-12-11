@@ -64,6 +64,14 @@ Each mod is a clone of a stock Herdr mod. Clones get no Herdr updates.
 
   ![neos-knight](shots/neos-knight.png)
 
+- `chaos-neos`: the Graph panel, next to Changes. It draws the commit graph of the same repo as `neos-knight` (the focused agent's `agent.folder`, else the pane's folder): lanes in the theme's colors, branch, remote and tag pills, and a relative date. All branches or Current, and Remotes on or off, are kept. Hover a commit to see its author, short sha and date. Click it to list its files with `+N −N`. It reads again when HEAD or a ref changes.
+
+  ![chaos-neos](shots/chaos-neos.png)
+
+- `neos-wiseman`: the Timeline panel. It shows the focused Claude Code agent's session (or the last one you focused) from its transcript in `~/.claude/projects`. Each prompt is a card with its time. Under it, the turn's tool calls fold into one row (`5 tool calls  Edit 2 · Bash 2 · 1 failed` and the time they took), then the last reply and the turn's length. Click a row to open it: the full prompt, one line per tool call, or the reply as Markdown. Sessions lists the folder's past sessions. Click one to read it, or Resume to open it in a new tab with `claude --resume`. It reads only the new lines of a transcript and keeps the last 200 turns.
+
+  ![neos-wiseman](shots/neos-wiseman.png)
+
 - `air-neos`: Safari's tab keys. `cmd-1` to `cmd-8` show that tab, and `ctrl-1` to `ctrl-8` that space. A number past the last one does nothing. `cmd-9` and `ctrl-9` show the last tab or space. Settled tabs do not count. It has nothing to show: it is a 0 px block in the `neos` layout, so it gets its keys.
 
 - `dark-neos`: dims the window behind the command palette (`cmd-shift-p`) with a dark full-window layer. The layer closes when `herdr-app status` no longer lists the palette. A palette opened another way does not dim.
