@@ -117,7 +117,7 @@ export default class Tabs extends View {
       ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
       : 10;
     const panel = find(root, "panel"), body = find(root, "panel-body");
-    const enabled = shared("workspace.panels") ?? ["files", "changes"];
+    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "graph", "timeline"];
     this.syncPanel(space, panel, body, enabled);
     // The Changes panel (neos-knight) shares its line counts; the button shows them after its label.
     const lines = shared("changes.lines") ?? {};
@@ -144,6 +144,8 @@ export default class Tabs extends View {
       .child(button(t, "tab-new", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }), "+", { tone: t.dim }))
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
+      .child(panelButton("graph", "Graph", "icons/git-graph.svg"))
+      .child(panelButton("timeline", "Timeline", "icons/history.svg"))
       .when(w?.buttons, el => el.child(button(t, "minimize", () => run("window.minimize"), w.platform === "windows" ? svg("mods/tabs/win-min.svg").size(16) : "−", { tone: t.dim }))
         .child(button(t, "maximize", () => run("window.maximize"), w.platform === "windows" ? svg(`mods/tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", { tone: t.dim }))
         .child(button(t, "close-window", () => run("window.close"), w.platform === "windows" ? svg("mods/tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), { tone: t.dim })));

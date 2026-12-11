@@ -134,6 +134,20 @@
                       "content": {
                         "mod": "neos-knight"
                       }
+                    },
+                    {
+                      "id": "graph",
+                      "type": "block",
+                      "content": {
+                        "mod": "chaos-neos"
+                      }
+                    },
+                    {
+                      "id": "timeline",
+                      "type": "block",
+                      "content": {
+                        "mod": "neos-wiseman"
+                      }
                     }
                   ],
                   "active": "files"

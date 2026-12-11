@@ -97,6 +97,8 @@ shoot() {
   herdr-app do neos-demo.pane >/dev/null; nap 1; shot; crop dark-panther 745 245 230 235; close
   herdr-app do layout.select --stack panel-body --child files >/dev/null; herdr-app do layout.show --id panel >/dev/null; nap 2; shot; full neos-alius
   herdr-app do layout.select --stack panel-body --child changes >/dev/null; nap 2; shot; full neos-knight
+  herdr-app do layout.select --stack panel-body --child graph >/dev/null; nap 2; shot; full chaos-neos
+  herdr-app do layout.select --stack panel-body --child timeline >/dev/null; nap 5; shot; full neos-wiseman
   herdr-app do layout.hide --id panel >/dev/null
   down
   echo "shots in $OUT"
