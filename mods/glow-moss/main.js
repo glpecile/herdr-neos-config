@@ -74,7 +74,7 @@ export default class WorkspaceStatus extends View {
     // Every item is an icon and a word, muted; the clickable ones brighten on hover.
     const label = (icon, text) => h_flex().gap(6).items_center().child(svg(icon.includes("/") ? icon : `mods/workspace-chrome/${icon}.svg`).size(13)).child(text);
     const action = (id, el, onClick) => el.id(id).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(onClick);
-    return h_flex().size_full().px(14).gap(16).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8).text_color(t.muted)
+    return h_flex().size_full().px(14).gap(16).items_center().bg(t.chrome).border_t(1).pb(1).border_color(t.border).text_size(11.8).text_color(t.muted)
       .child(space?.machine ? label("server", space.machine) : action("computer", label("monitor", this.computer), (_e, cx) => this.readName(cx)))
       .when(Boolean(cwd), el => el.child(label("folder", cwd)))
       // In a repo with a web page: owner/name@branch, and a click opens the repo. Else the branch.

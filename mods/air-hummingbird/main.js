@@ -9,7 +9,7 @@ export default class WorkspaceChrome extends View {
     const collapsed = narrow();
     if (props()?.footer) {
       const icon = (name) => svg(`mods/workspace-chrome/${name}.svg`).size(14);
-      return h_flex().size_full().bg(t.chrome).border_t(1).border_color(t.border).px(8).items_center().justify_between()
+      return h_flex().size_full().bg(t.chrome).border_t(1).pb(1).border_color(t.border).px(8).items_center().justify_between()
         .child(button(t, "settings", () => run("app.settings"), icon("settings")).relative().tooltip("Settings")
           .when(Boolean(updates().app.ready), el => el.child(div().absolute().top(4).right(4).size(6).rounded_full().bg(t.accent))))
         .child(button(t, "machine", () => run("mod.open", { name: "machine-add" }), icon("plus")).tooltip("Add machine"));

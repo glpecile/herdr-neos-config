@@ -377,7 +377,7 @@ export default class Timeline extends View {
 
     return v_flex().id("timeline").size_full().min_h(0).rounded(SHAPE.lg).overflow_hidden().bg(t.background).border_1().border_color(t.border)
       .text_color(t.foreground).text_size(12.5)
-      .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
+      .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).pt(1).border_color(t.border)
         .child(div().flex_none().text_size(13).font_semibold().child(this.mode === "sessions" ? "Sessions" : "Timeline"))
         .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(this.mode === "sessions" ? "" : title ?? ""))
         .when(Boolean(agent) && this.mode === "live", (el) => el.child(div().flex_none().size(7).rounded_full().bg(t[agent.status] ?? t.dim)))
