@@ -56,7 +56,7 @@ Each mod is a clone of a stock Herdr mod. Clones get no Herdr updates.
 
   ![brave-neos](shots/brave-neos.png)
 
-- `neos-alius` (clone of `files`): a changed file shows a Changes → link in its header, which opens the Changes panel. `cmd-alt-b` toggles that panel.
+- `neos-alius` (clone of `files`): a changed file shows a Changes → link in its header, which opens the Changes panel. `cmd-shift-b` or `cmd-alt-b` toggles the side panel (Files, Changes, Graph and Timeline).
 
   ![neos-alius](shots/neos-alius.png)
 
