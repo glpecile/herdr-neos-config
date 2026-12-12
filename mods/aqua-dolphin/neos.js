@@ -2,8 +2,23 @@
 // lib/sync.sh: it copies this file into each mod that imports "./neos.js".
 
 import { div, image, svg } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { home, keys, layout, panes, shared, window } from "herdr";
+
+// Corner radii for every mod, as CSS variables would hold them. The pane radius in
+// layouts/neos.json is SHAPE.lg. Pills use .rounded_full().
+//   xs: checkboxes, tiles   sm: tree corners, icon tiles   md: rows, cards, text fields
+//   lg: panels, space cards, menus, toasts   xl: dialogs
+export const SHAPE = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20 };
+
+// The radius of a rounded child `inset` px inside a parent of radius `outer`.
+export const nested = (outer, inset) => Math.max(SHAPE.xs, outer - inset);
+
+// A pill label `h` px high. Its side padding grows with the height, so the text clears the curve.
+export const chip = (h) => h_flex().flex_none().h(h).px(Math.round(h * 0.4)).items_center().rounded_full();
+
+// The surface of an overlay opened with frame "none": popover fill, a hairline border, SHAPE.lg corners.
+export const popover = (t, radius = SHAPE.lg) => v_flex().w_full().min_h(0).rounded(radius).border_1().border_color(t.border).bg(t.popover).overflow_hidden();
 
 // Numbers in the terminal's font: same-width digits, so a count or time does not shift as it changes.
 export const MONO = "GeistMono NF";
@@ -40,7 +55,7 @@ export const chevron = (open, size = 11) => svg(`mods/workspace-chrome/chevron-$
 // A quiet button that brightens on hover. variant: "icon" a 26 px square, "small" a
 // 22 px square, "text" a 22 px high label. `content`: an element, a string or a list.
 export function button(t, id, onClick, content, { variant = "icon", tone = t.muted } = {}) {
-  const el = h_flex().id(id).flex_none().items_center().rounded(6).text_color(tone).cursor_pointer()
+  const el = h_flex().id(id).flex_none().items_center().rounded_full().text_color(tone).cursor_pointer()
     .hover((s) => s.bg(t.hover).text_color(t.foreground))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click(onClick)
@@ -53,7 +68,7 @@ export function button(t, id, onClick, content, { variant = "icon", tone = t.mut
 // mid: the branch's y; rise: how far the stem reaches up into the row above.
 export function treeLine(t, kind, { at = 0, width = at + 12, mid = 12, rise = 0 } = {}) {
   const cell = div().relative().w(width).h_full().flex_none();
-  if (kind === "└") return cell.child(div().absolute().left(at).top(-rise).w(9).h(mid + rise + 0.75).border_l(1.5).border_b(1.5).rounded_bl(6).border_color(t.input));
+  if (kind === "└") return cell.child(div().absolute().left(at).top(-rise).w(9).h(mid + rise + 0.75).border_l(1.5).border_b(1.5).rounded_bl(SHAPE.sm).border_color(t.input));
   if (kind !== "│" && kind !== "├") return cell;
   return cell.child(div().absolute().left(at).top(-rise).bottom(0).w(1.5).bg(t.input))
     .when(kind === "├", (el) => el.child(div().absolute().left(at).top(mid - 0.75).w(9).h(1.5).bg(t.input)));
@@ -110,11 +125,11 @@ export function duration(ms) {
 // compact: a ! for blocked where a header already says "Needs you".
 export function statusMark(t, status, compact = false) {
   if (status === "working") return svg("icons/neos-clock.svg").size(12).flex_none().text_color(t.working).spin(1600).mx(1);
-  if (status === "blocked" && compact) return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
-  if (status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child("Needs you");
+  if (status === "blocked" && compact) return div().size(14).flex_none().rounded_full().bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
+  if (status === "blocked") return chip(18).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you");
   // Idle: a ring; done: a dot.
-  if (status === "idle") return div().size(7).mx(3).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
-  return div().size(7).mx(3).flex_none().rounded(4).bg(status === "done" ? t.done : t.dim + "00");
+  if (status === "idle") return div().size(7).mx(3).flex_none().rounded_full().border(1.5).border_color(t.idle ?? t.dim);
+  return div().size(7).mx(3).flex_none().rounded_full().bg(status === "done" ? t.done : t.dim + "00");
 }
 
 export const prTip = (pr) => [`PR #${pr.number}`, pr.state.toLowerCase(), pr.ci && `checks ${pr.ci}`, pr.review?.toLowerCase().replaceAll("_", " ")].filter(Boolean).join(" · ");
@@ -132,13 +147,8 @@ export const prColor = (t, pr) => (pr.state === "MERGED" ? t.ansi5
 // size: 10 in a row's second line, larger where the text around it is.
 export function prPill(t, id, pr, size = 10) {
   const color = prColor(t, pr);
-  return h_flex()
+  return chip(size + 5)
     .id(`pr-${id}`)
-    .flex_none()
-    .h(size + 5)
-    .px(4)
-    .items_center()
-    .rounded(4)
     .border(1)
     .border_color(color + "4d")
     .bg(color + "1a")

@@ -4,7 +4,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, Scrollbar, TextView } from "gpui-base";
 import { agents, terminals, focused, exec, readTextFile, watchFolder, theme, home, run } from "herdr";
-import { MONO, chevron, treeLine, tilde, button, duration } from "./neos.js";
+import { MONO, chevron, treeLine, tilde, button, duration, SHAPE, chip } from "./neos.js";
 
 // ponytail: keeps the last 200 turns and reads at most the last 4 MB of a transcript; older turns drop off.
 const KEEP = 200, LIMIT = 4000000;
@@ -276,7 +276,7 @@ export default class Timeline extends View {
 
   promptRow(t, turn, sid) {
     const k = `${sid}:p${turn.n}`, open = this.open.has(k);
-    return h_flex().id(k).flex_none().mx(8).mt(6).px(10).py(7).gap(7).items_start().rounded(8).bg(t.raised).cursor_pointer()
+    return h_flex().id(k).flex_none().mx(8).mt(6).px(10).py(7).gap(7).items_start().rounded(SHAPE.md).bg(t.raised).cursor_pointer()
       .hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.toggle(k, cx))
       .child(div().flex_none().pt(3).text_color(t.muted).child(chevron(open)))
       .child(open
@@ -292,7 +292,7 @@ export default class Timeline extends View {
     for (const x of tools) counts[x.name] = (counts[x.name] ?? 0) + 1;
     const summary = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([name, n]) => `${name} ${n}`).join(" · ");
     const took = tools.reduce((sum, x) => sum + (x.done > x.at ? x.done - x.at : 0), 0);
-    return h_flex().id(k).flex_none().h(26).mx(8).px(10).gap(7).items_center().rounded(6).cursor_pointer()
+    return h_flex().id(k).flex_none().h(26).mx(8).px(10).gap(7).items_center().rounded(SHAPE.md).cursor_pointer()
       .hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.toggle(k, cx))
       .child(div().flex_none().text_color(failed ? t.ansi1 : t.dim).child(chevron(open)))
       .child(div().flex_none().font_family(MONO).text_size(11.5).text_color(t.muted).child(`${tools.length} tool call${tools.length === 1 ? "" : "s"}`))
@@ -312,7 +312,7 @@ export default class Timeline extends View {
 
   replyRow(t, turn, sid) {
     const k = `${sid}:r${turn.n}`, open = this.open.has(k);
-    return h_flex().id(k).flex_none().mx(8).px(10).py(5).gap(7).items_start().rounded(6).cursor_pointer()
+    return h_flex().id(k).flex_none().mx(8).px(10).py(5).gap(7).items_start().rounded(SHAPE.md).cursor_pointer()
       .hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.toggle(k, cx))
       .child(div().flex_none().w(11).text_color(t.accent).child("✓"))
       .child(open
@@ -336,7 +336,7 @@ export default class Timeline extends View {
 
   sessionRow(t, s) {
     const live = s.id === this.live?.id;
-    return h_flex().id(`s-${s.id}`).flex_none().h(44).mx(8).px(10).gap(8).items_center().rounded(8).cursor_pointer()
+    return h_flex().id(`s-${s.id}`).flex_none().h(44).mx(8).px(10).gap(8).items_center().rounded(SHAPE.md).cursor_pointer()
       .when(this.past?.id === s.id, (el) => el.bg(t.selected))
       .hover((st) => st.bg(t.hover)).on_click((_e, cx) => this.showPast(s, cx))
       .child(v_flex().flex_1().min_w(0).gap(2)
@@ -361,7 +361,7 @@ export default class Timeline extends View {
     const past = this.mode === "past" ? this.past : null;
     const doc = past ? past.doc : live?.doc;
     const title = doc ? (past?.title ?? doc.title ?? (doc.first && firstLine(doc.first))) : null;
-    const pill = (id, label, onClick) => div().id(id).flex_none().h(24).px(9).flex().items_center().rounded(6).border_1().border_color(t.border)
+    const pill = (id, label, onClick) => chip(24).id(id).border_1().border_color(t.border)
       .text_size(12).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(onClick).child(label);
 
     let body;
@@ -375,12 +375,12 @@ export default class Timeline extends View {
     else body = this.rows(t, doc, past ? past.id : live.id);
     if (this.follow && this.mode !== "sessions") { this.follow = false; this.scroll.scroll_to_item(body.length - 1); }
 
-    return v_flex().id("timeline").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border)
+    return v_flex().id("timeline").size_full().min_h(0).rounded(SHAPE.lg).overflow_hidden().bg(t.background).border_1().border_color(t.border)
       .text_color(t.foreground).text_size(12.5)
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().flex_none().text_size(13).font_semibold().child(this.mode === "sessions" ? "Sessions" : "Timeline"))
         .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(this.mode === "sessions" ? "" : title ?? ""))
-        .when(Boolean(agent) && this.mode === "live", (el) => el.child(div().flex_none().size(7).rounded(4).bg(t[agent.status] ?? t.dim)))
+        .when(Boolean(agent) && this.mode === "live", (el) => el.child(div().flex_none().size(7).rounded_full().bg(t[agent.status] ?? t.dim)))
         .when(this.mode === "past", (el) => el.child(pill("to-sessions", "Sessions", (_e, cx) => this.showSessions(cx))))
         .child(this.mode === "live"
           ? pill("sessions", "Sessions", (_e, cx) => this.showSessions(cx))

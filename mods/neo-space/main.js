@@ -8,7 +8,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { MONO, narrow, tilde, chevron, button, treeLine, leadOf, label, icon } from "./neos.js";
+import { MONO, narrow, tilde, chevron, button, treeLine, leadOf, label, icon, SHAPE } from "./neos.js";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
@@ -273,7 +273,7 @@ export default class Spaces extends View {
 
   menu(w) {
     // A popup is as tall as its items; height is only the most.
-    openOverlay({ mod: "dark-panther", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: w.id } } });
+    openOverlay({ mod: "dark-panther", kind: "popup", frame: "none", width: 200, height: 260, props: { tab: "space", target: { id: w.id } } });
   }
 
   orderingDue(now) {
@@ -338,7 +338,7 @@ export default class Spaces extends View {
       const inner = rowHeight() + (tabs.length ? (r.w.tabs?.length ?? 0) * 24 + 4 : 0);
       sections.push({ r, top: y, bottom: y + inner });
       y += inner + 4;
-      return [v_flex().id(`space-card-${r.w.id}`).flex_none().mb(4).rounded(10).bg(t.background)
+      return [v_flex().id(`space-card-${r.w.id}`).flex_none().mb(4).rounded(SHAPE.lg).bg(t.background)
         .child(this.row(r, t, ps)).children(tabs)];
     };
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
@@ -374,12 +374,12 @@ export default class Spaces extends View {
               .tooltip(repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one.")
               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
               .child(repair?.busy ? "Connecting…" : "Connect"))))
-          .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
+          .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded_full().hover(s => s.bg(t.hover).text_color(t.foreground))
             .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
-          .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
+          .child(div().size(6).rounded_full().flex_none().bg(connected ? t.ansi2 : t.dim))
           .child(chevron(!folded)));
       y += 26;
-      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(8).gap(7).items_center().rounded(7)
+      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(8).gap(7).items_center().rounded(SHAPE.md)
         .text_size(12).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
         .on_click(() => run("space.new", { machine: m ?? "" }))
         .child(svg("mods/workspace-chrome/plus.svg").size(12)).when(!collapsed, el => el.child("New space there"));
@@ -415,7 +415,7 @@ export default class Spaces extends View {
       .h(rowHeight({ tree }))
       .flex_none()
       .justify_center()
-      .rounded(10)
+      .rounded(SHAPE.lg)
       // Folded, the row says you are in this space; open, its active tab does: one highlight.
       .when(on && !open, (el) => el.bg(t.selected))
       .when(!(on && !open), (el) => el.hover((s) => s.bg(t.hover)))
@@ -454,7 +454,7 @@ export default class Spaces extends View {
           .gap(7)
           .items_center()
           .when(Boolean(tree), (el) => el.pl(18))
-          .child(h_flex().id(`${id}-fold-${w.id}`).size(14).flex_none().items_center().justify_center().rounded(4).text_color(t.dim)
+          .child(h_flex().id(`${id}-fold-${w.id}`).size(14).flex_none().items_center().justify_center().rounded_full().text_color(t.dim)
             .hover((s) => s.text_color(t.foreground))
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_click((_e, cx) => { cx.stop_propagation(); this.toggle(w.id); cx.notify(); })
@@ -491,7 +491,7 @@ export default class Spaces extends View {
         return h_flex().id(`space-tab-${tab.id}`).h(24).flex_none().pr(4).items_center()
           // The first starts a little higher, under the chevron.
           .child(treeLine(t, last ? "└" : "├", { at: guide, rise: n ? 0 : 4 }))
-          .child(h_flex().id(`space-tab-in-${tab.id}`).flex_1().min_w(0).h_full().px(6).gap(7).items_center().rounded(6)
+          .child(h_flex().id(`space-tab-in-${tab.id}`).flex_1().min_w(0).h_full().px(6).gap(7).items_center().rounded(SHAPE.md)
             .text_size(12).text_color(on ? t.foreground : t.muted)
             .when(on, (el) => el.bg(t.selected))
             .hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -521,8 +521,8 @@ export default class Spaces extends View {
     // The card's own fill, so it merges into the card below it; a quiet line under it.
     // Over the card's last row it is the card's end: rounded, no line.
     const end = left <= rowHeight() + 1;
-    return div().absolute().left(8).right(8).top(top).rounded_t(10).bg(t.background)
-      .when(end, (el) => el.rounded_b(10))
+    return div().absolute().left(8).right(8).top(top).rounded_t(SHAPE.lg).bg(t.background)
+      .when(end, (el) => el.rounded_b(SHAPE.lg))
       .when(!end, (el) => el.border_b(1).border_color(divider(t)))
       .child(this.row(cur.r, t, panes(), true));
   }

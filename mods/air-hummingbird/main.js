@@ -1,6 +1,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { narrow, keyLabel, button } from "./neos.js";
+import { narrow, keyLabel, button, SHAPE } from "./neos.js";
 import { theme, run, props, window, updates } from "herdr";
 
 export default class WorkspaceChrome extends View {
@@ -19,10 +19,10 @@ export default class WorkspaceChrome extends View {
     // The search field, a card on the chrome like the spaces below; it opens the picker.
     return h_flex().size_full().bg(t.chrome).pl(10).pr(10).items_center()
       .when(window()?.platform === "macos" && !window()?.fullscreen, el => el.pl(76))
-      .child(h_flex().id("search").h(28).flex_1().min_w(0).px(8).gap(8).items_center().rounded(8)
+      .child(h_flex().id("search").h(28).flex_1().min_w(0).px(8).gap(8).items_center().rounded_full()
         .bg(t.background).text_size(12.5).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("mod.open", { name: "aqua-dolphin" }))
-        .child(image("frame/welcome/herdr.png").size(16).rounded(4).flex_none())
+        .child(image("frame/welcome/herdr.png").size(16).rounded(SHAPE.xs).flex_none())
         .child(div().flex_1().min_w(0).truncate().child("Search"))
         .when(Boolean(key), el => el.child(div().flex_none().text_size(11).child(key))));
   }

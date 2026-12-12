@@ -6,6 +6,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { props, closeOverlay, run, theme } from "herdr";
+import { chip } from "./neos.js";
 
 const DOT = { error: "blocked", warning: "working", success: "done", info: "accent" };
 const SWIPE = 80; // px of sideways travel that dismisses
@@ -62,7 +63,7 @@ export default class Toast extends View {
         if (p.action?.name) run(p.action.name, p.action.args ?? {});
         closeOverlay(p.overlay);
       })
-      .child(p.icon ? image(p.icon).w(18).h(18).flex_none() : div().size(8).rounded(4).flex_none().bg(t[DOT[p.level] ?? "accent"]))
+      .child(p.icon ? image(p.icon).w(18).h(18).flex_none() : div().size(8).rounded_full().flex_none().bg(t[DOT[p.level] ?? "accent"]))
       .child(
         v_flex()
           .flex_1()
@@ -71,12 +72,12 @@ export default class Toast extends View {
           .when(!login && Boolean(p.body), (el) => el.child(div().truncate().text_size(12).text_color(t.muted).child(p.body ?? "")))
           .when(Boolean(login), (el) => el.child(h_flex().gap(8).items_center()
             .child(div().flex_1().min_w(0).truncate().tooltip(command).text_size(12).text_color(t.muted).child(command))
-            .child(div().id("toast-login-copy").flex_none().px(6).py(3).rounded(4).bg(t.raised)
+            .child(chip(22).id("toast-login-copy").bg(t.raised)
               .text_size(12).text_color(t.foreground).cursor_pointer().hover(s => s.bg(t.hover))
               .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(command); this.copied = true; cx.notify(); })
               .child(this.copied ? "Copied" : "Copy")))),
       )
-      .child(div().id("toast-close").flex_none().p(4).rounded(4).text_color(t.muted).cursor_pointer()
+      .child(div().id("toast-close").flex_none().p(4).rounded_full().text_color(t.muted).cursor_pointer()
         .hover((s) => s.bg(t.raised).text_color(t.foreground))
         .on_click((_e, cx) => { cx.stop_propagation(); closeOverlay(p.overlay); })
         .child(svg("mods/workspace-chrome/x.svg").size(14))));

@@ -3,7 +3,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { MONO, find, narrow, chevron, button, treeLine, leadOf, label as tabLabel, icon, RANK, SECTION, withShell, duration, statusMark, prColor, prTip, prPill, infoLine } from "./neos.js";
+import { MONO, find, narrow, chevron, button, treeLine, leadOf, label as tabLabel, icon, RANK, SECTION, withShell, duration, statusMark, prColor, prTip, prPill, infoLine, SHAPE, nested, popover } from "./neos.js";
 import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, setBadge, home, readTextFile, watchFolder, checking, exec } from "herdr";
 
 // Claude Code reports done when its turn ends, also while a monitor or a background
@@ -236,10 +236,8 @@ export default class Agents extends View {
 
   sortMenu(t) {
     const on = sortOf().id;
-    return v_flex()
-      .w_full()
-      .p(5)
-      .bg(t.popover)
+    return popover(t)
+      .p(6)
       .text_size(12.8)
       .child(div().px(8).pt(4).pb(6).text_size(11).text_color(t.dim).child("Sort agents"))
       .children(SORTS.map((s) => h_flex()
@@ -247,7 +245,7 @@ export default class Agents extends View {
         .h(31)
         .px(8)
         .gap(9)
-        .rounded(7)
+        .rounded(nested(SHAPE.lg, 6))
         .items_center()
         .text_color(t.foreground)
         .hover((el) => el.bg(t.hover))
@@ -306,7 +304,7 @@ export default class Agents extends View {
       .id(`sub-${k.address}`)
       .pl(39)
       .pr(8)
-      .rounded(8)
+      .rounded(SHAPE.md)
       .h(26)
       .flex_none()
       .gap(0)
@@ -334,7 +332,7 @@ export default class Agents extends View {
       .id(`job-${j.pid}`)
       .pl(39)
       .pr(8)
-      .rounded(8)
+      .rounded(SHAPE.md)
       .h(26)
       .flex_none()
       .items_center()
@@ -400,7 +398,7 @@ export default class Agents extends View {
         .gap(3)
         .flex()
         .items_center()
-        .rounded(4)
+        .rounded_full()
         .text_size(11)
         .text_color(open ? t.dim : (t[top] ?? t.dim))
         .cursor_pointer()
@@ -488,7 +486,7 @@ export default class Agents extends View {
         .id(`pin-${a.address}`)
         .flex_none()
         .p(2)
-        .rounded(4)
+        .rounded_full()
         .text_color(t.dim)
         .cursor_pointer()
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -514,7 +512,7 @@ export default class Agents extends View {
         .flex_none()
         .gap(1)
         .justify_center()
-        .rounded(8)
+        .rounded(SHAPE.md)
         .when(a.focused, (el) => el.bg(t.selected))
         .cursor_pointer()
         .hover((s) => s.bg(t.hover))
@@ -617,10 +615,10 @@ export default class Agents extends View {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(6)
+                .rounded_full()
                 .text_color(t.dim)
                 .hover((s) => s.bg(t.hover).text_color(t.foreground))
-                .on_click(() => openOverlay({ mod: "flare-scarab", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }))
+                .on_click(() => openOverlay({ mod: "flare-scarab", kind: "popup", frame: "none", width: 200, height: 140, props: { sortMenu: true } }))
                 .tooltip(`Sort agents: ${sort.label}`)
                 .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)),
             ),

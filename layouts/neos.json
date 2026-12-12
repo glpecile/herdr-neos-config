@@ -106,7 +106,7 @@
                     "width": 1,
                     "color": "accent"
                   },
-                  "radius": 10,
+                  "radius": 16,
                   "gap": 8,
                   "veil": 0.15,
                   "lone": true

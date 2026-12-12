@@ -1,7 +1,7 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, watchFolder, theme, window } from "herdr";
-import { MONO, duration } from "./neos.js";
+import { MONO, duration, SHAPE, chip } from "./neos.js";
 import { parseLog, layout } from "./lanes.js";
 
 // The focused terminal's `agent.folder` label first, then the pane's cwd, then the space folder.
@@ -172,7 +172,7 @@ export default class Graph extends View {
     const head = c.refs.some((r) => r.head), dot = color(c.col);
     return [
       ...[...paths].map(([i, b]) => globalThis.window.paint_path(b.build(), color(i)).absolute().top(0).left(0).size_full()),
-      div().absolute().left(x(c.col) - 4).top(mid - 4).size(8).rounded(4)
+      div().absolute().left(x(c.col) - 4).top(mid - 4).size(8).rounded_full()
         .when(head, (el) => el.bg(t.background).border(2).border_color(dot))
         .when(!head, (el) => el.bg(dot)),
     ];
@@ -180,7 +180,7 @@ export default class Graph extends View {
 
   pill(t, r) {
     const c = t[PILL[r.kind]];
-    return h_flex().flex_none().max_w(140).h(16).px(4).items_center().rounded(4).border(1)
+    return chip(16).max_w(140).border(1)
       .border_color(r.head ? c : c + "4d").bg(c + (r.head ? "33" : "1a"))
       .font_family(MONO).text_size(10.5).text_color(c).when(Boolean(r.head), (el) => el.font_semibold())
       .child(div().min_w(0).truncate().child(r.kind === "tag" ? `◆ ${r.name}` : r.name));
@@ -215,22 +215,22 @@ export default class Graph extends View {
   render(cx) {
     if (key() !== this.ctx?.key) this.reload(cx);
     const t = theme(), w = this.graphWidth(), now = Date.now(), commits = this.commits;
-    const segment = (value, label) => div().id(`scope-${value}`).h(22).px(8).flex().items_center().rounded(5).cursor_pointer()
+    const segment = (value, label) => div().id(`scope-${value}`).h(22).px(8).flex().items_center().rounded_full().cursor_pointer()
       .when(this.scope === value, (el) => el.bg(t.background).text_color(t.foreground).border_1().border_color(t.border))
       .when(this.scope !== value, (el) => el.text_color(t.muted).hover((s) => s.text_color(t.foreground)))
       .on_click((_e, cx) => this.setScope(value, cx)).child(label);
-    const box = div().size(14).flex_none().rounded(4).flex().items_center().justify_center()
+    const box = div().size(14).flex_none().rounded(SHAPE.xs).flex().items_center().justify_center()
       .when(this.remotes, (el) => el.bg(t.solid).text_color(t.solid_foreground).child(svg("mods/workspace-chrome/check.svg").size(10)))
       .when(!this.remotes, (el) => el.border(1.5).border_color(t.input));
     const empty = this.error || (this.loading ? "Loading history…" : null);
-    return v_flex().id("graph").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(12)
+    return v_flex().id("graph").size_full().min_h(0).rounded(SHAPE.lg).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(12)
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().text_size(13).font_semibold().child("Graph"))
-        .when(Boolean(this.branch), (el) => el.child(h_flex().min_w(0).h(20).px(6).gap(4).items_center().rounded(5).bg(t.ansi2 + "1f").text_color(t.ansi2).text_size(11)
+        .when(Boolean(this.branch), (el) => el.child(chip(20).flex_shrink(1).min_w(0).gap(4).bg(t.ansi2 + "1f").text_color(t.ansi2).text_size(11)
           .child(svg("mods/workspace-chrome/git-branch.svg").size(11).flex_none())
           .child(div().min_w(0).truncate().child(this.branch)))))
       .child(h_flex().h(40).flex_none().px(10).gap(12).items_center().border_b(1).border_color(t.border)
-        .child(h_flex().p(2).gap(2).rounded(7).bg(t.raised).child(segment("all", "All branches")).child(segment("current", "Current")))
+        .child(h_flex().p(2).gap(2).rounded_full().bg(t.raised).child(segment("all", "All branches")).child(segment("current", "Current")))
         .child(h_flex().id("remotes").gap(6).items_center().cursor_pointer().on_click((_e, cx) => this.toggleRemotes(cx))
           .child(box).child(div().text_color(t.muted).child("Remotes"))))
       .child(h_flex().h(26).flex_none().pr(12).items_center().border_b(1).border_color(t.border).text_size(11).text_color(t.dim)

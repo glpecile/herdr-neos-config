@@ -20,6 +20,8 @@ Some mods read terminal labels that Claude Code sets (`agent.folder`, `agent.ses
 
 `neos` is a clone of `main` without the sidebar toggle button (`cmd-b` still toggles the sidebar). It has no pane header. Panes you are not in fade (`veil` 0.15).
 
+Corners come from one scale, `SHAPE` in `lib/neos.js`: xs 4, sm 8, md 12 (rows, cards, text fields), lg 16 (panes, panels, menus) and xl 20 (dialogs). Buttons, tabs and labels are pills, and `chip(h)` makes a label pill. A rounded child inside a rounded parent takes `nested(outer, inset)`. Our menus and the picker draw their own frame (`frame: "none"`, `popover()`). Herdr's toast frame and its stock dialogs keep Herdr's corners.
+
 ## Mods
 
 Each mod is a clone of a stock Herdr mod. Clones get no Herdr updates.

@@ -13,7 +13,7 @@ export default class Demo extends View {
     cx.spawn(async () => {
       for (;;) {
         const c = await nextCommand(), f = focused();
-        if (menu[c] && f) openOverlay({ mod: "dark-panther", kind: "popup", width: 200, ...menu[c](f) });
+        if (menu[c] && f) openOverlay({ mod: "dark-panther", kind: "popup", frame: "none", width: 200, ...menu[c](f) });
       }
     });
   }

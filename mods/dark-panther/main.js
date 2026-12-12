@@ -7,7 +7,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { keyLabel } from "./neos.js";
+import { keyLabel, SHAPE, nested, popover } from "./neos.js";
 import { run, props, closeOverlay, openOverlay, theme, terminals, spaces, panes, exec } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
@@ -122,13 +122,10 @@ export default class Menu extends View {
   render(cx) {
     const t = theme();
     const list = items(props(), this.git);
-    return v_flex()
+    return popover(t)
       .id("menu")
       .track_focus(this.handle)
-      .w_full()
-      .min_h(0)
-      .p(5)
-      .bg(t.popover)
+      .p(6)
       .text_size(12.8)
       .on_key_down((e, cx) => {
         if (e.key === "down") this.at = (this.at + 1) % list.length;
@@ -147,7 +144,7 @@ export default class Menu extends View {
             .h(31)
             .px(8)
             .gap(9)
-            .rounded(7)
+            .rounded(nested(SHAPE.lg, 6))
             .items_center()
             .justify_between()
             .text_color(t.foreground)
