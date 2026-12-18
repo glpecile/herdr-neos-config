@@ -1,6 +1,6 @@
 # herdr-neos-config
 
-My [Herdr](https://herdr.dev) config: settings, keys, Catppuccin themes, the `neos` layout and the mods it uses. Names come from Elemental HERO Neos and the Neo-Spacians.
+My [Herdr](https://herdr.dev) config: settings, keys, Catppuccin themes, the `neos` layout and the mods it uses. Names come from [Elemental HERO Neos](https://yugipedia.com/wiki/Elemental_HERO_Neos) and the [Neo-Spacians](https://yugipedia.com/wiki/Neo-Spacian), the Yu-Gi-Oh! GX monsters that fuse with Neos.
 
 ![The neos layout with three spaces, eight agents and two PRs](shots/overview.png)
 
