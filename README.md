@@ -74,7 +74,11 @@ Each mod is a clone of a stock Herdr mod. Clones get no Herdr updates.
 
   ![neos-wiseman](shots/neos-wiseman.png)
 
-- `air-neos`: Safari's tab keys. `cmd-1` to `cmd-8` show that tab, and `ctrl-1` to `ctrl-8` that space. A number past the last one does nothing. `cmd-9` and `ctrl-9` show the last tab or space. Settled tabs do not count. It has nothing to show: it is a 0 px block in the `neos` layout, so it gets its keys.
+- `grand-neos`: the Review tab, a full-tab diff of the branch, ported from [leogm99/herdr-config](https://github.com/leogm99/herdr-config)'s `my-review` with its author's OK. `cmd-shift-g` (or Review changes in the palette) shows the space's Review tab, opens one, or goes back to the tab you came from. It reviews the repo of the agent you pressed it from (its `agent.folder`, else its folder), else the space's folder. The change tree is on the left (drag its edge to resize), the diff on the right, side by side or unified, with word changes and syntax colors. Whole branch diffs the working tree against the merge base with the base branch: the one you pick in the base menu (a branch, or a hash or `HEAD~3` typed in its filter), else the branch below in a `gh stack`, else `origin/HEAD`, `develop` or `main`. Uncommitted diffs against `HEAD`. Runs of more than 6 unchanged lines fold; a click unfolds one, Expand all unfolds every one. Doc comments (`/** … */`) render as formatted text in unchanged runs; the gutter icon shows one as source. F7 and shift-F7 go to the next and previous change across files, and alt-shift-down and alt-shift-up to the next and previous file. Press and drag over line numbers to write a comment; Send to agent pastes every comment into the worktree's agent with `hc send`, and refuses while that agent waits for an answer. It reloads when the repo changes, while the tab shows.
+
+  ![grand-neos](shots/grand-neos.png)
+
+- `air-neos`: Safari's tab keys, and the Review tab key (`cmd-shift-g`, see `grand-neos`). `cmd-1` to `cmd-8` show that tab, and `ctrl-1` to `ctrl-8` that space. A number past the last one does nothing. `cmd-9` and `ctrl-9` show the last tab or space. Settled tabs do not count. It has nothing to show: it is a 0 px block in the `neos` layout, so it gets its keys.
 
 - `dark-neos`: dims the window behind the command palette (`cmd-shift-p`) with a dark full-window layer. The layer closes when `herdr-app status` no longer lists the palette. A palette opened another way does not dim.
 
@@ -83,6 +87,10 @@ Each mod is a clone of a stock Herdr mod. Clones get no Herdr updates.
 ## Icons
 
 The clones load their icons from `mods/workspace-chrome/` (`neos-alius` from `mods/files/`), because Herdr does not load icons through a symlinked folder. A linked file in a real folder loads, so `icons/*.svg` are linked one by one. `icons/neos-clock.svg` is the working sign in `flare-scarab`, `aqua-dolphin` and `brave-neos`: a clock hand that turns. `icons/file-*.svg` are the file types in `neos-alius`, from [Lucide](https://lucide.dev) (ISC) and, for the languages and tools, [Simple Icons](https://simpleicons.org) (CC0); `mods/neos-alius/icons.js` maps each extension to an icon and a theme color.
+
+## Tests
+
+`test/` holds Node tests for the pure modules of `grand-neos` and `neos-alius`. Run `node --import ./test/register.mjs --test 'test/*.test.mjs'`. The stubs read Herdr's types from `~/.config/herdr-app`, so run it on a machine with Herdr.
 
 ## Demo
 

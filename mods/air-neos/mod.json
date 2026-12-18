@@ -1,4 +1,7 @@
 {
   "place": "none",
-  "title": "Tab keys"
+  "title": "Tab keys",
+  "palette": [
+    { "title": "Review changes", "command": "air-neos.review", "words": "diff changes review" }
+  ]
 }
