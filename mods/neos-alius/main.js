@@ -535,7 +535,7 @@ export default class Files extends View {
         if (!found || found.size > LARGE.size || found.files > LARGE.files) {
           this.say(null, cx);
           const go = await ask([{ label: "Download anyway", icon: "workspace-chrome/archive", action: "go" }, { label: "Cancel", icon: "workspace-chrome/x", action: null }], cx,
-            `${found ? `Large folder: ${sizeLabel(found.size)} in ${String(found.files).replace(/\B(?=(\d{3})+$)/g, ",")} files.` : "Could not tell how large this folder is."} It may take several minutes.`);
+            `${found ? `Large folder: ${sizeLabel(found.size)} in ${String(found.files).replace(/\B(?=(\d{3})+$)/g, ",")} file${found.files === 1 ? "" : "s"}.` : "Could not tell how large this folder is."} It may take several minutes.`);
           if (go !== "go") return;
         }
         this.say(`Packing ${basename(path)}…`, cx);
