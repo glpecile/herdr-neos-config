@@ -100,6 +100,7 @@ shoot() {
   herdr-app do layout.select --stack panel-body --child graph >/dev/null; nap 2; shot; full chaos-neos
   herdr-app do layout.select --stack panel-body --child timeline >/dev/null; nap 5; shot; full neos-wiseman
   herdr-app do layout.hide --id panel >/dev/null
+  herdr-app do air-neos.review >/dev/null; nap 4; shot; full grand-neos
   down
   echo "shots in $OUT"
 }

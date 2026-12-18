@@ -9,7 +9,7 @@ import { goneIn, markColor, summary } from "./git.js";
 import { fileIcon } from "./icons.js";
 import { SHAPE, chip, tilde } from "./neos.js";
 import { ROW, isTop, markOf, onScreen, repoLabel, storeOf, sweep, touch, under } from "./repos.js";
-import { OPEN, basename, commonTypes, frontMatter, isDocument, isImage, isMarkdown, isSvg, lineRange, matches, rank, resolveLink, sections, sizeLabel } from "./util.js";
+import { OPEN, basename, commonTypes, frontMatter, isDocument, notionToMarkdown, isImage, isMarkdown, isSvg, lineRange, matches, rank, resolveLink, sections, sizeLabel } from "./util.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -390,7 +390,7 @@ export default class Files extends View {
       if (text === tab.source && error === tab.error) return;
       tab.source = text; tab.error = error;
       tab.cut = text !== null && text.length > 400000;
-      tab.text = text === null ? null : frontMatter(tab.cut ? text.slice(0, 400000) : text);
+      tab.text = text === null ? null : notionToMarkdown(frontMatter(tab.cut ? text.slice(0, 400000) : text));
       tab.parts = null;
       tab.editor?.release(); tab.editor = null;
       if (text !== null && !isMarkdown(tab.path)) this.edit(tab);
