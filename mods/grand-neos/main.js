@@ -10,7 +10,7 @@ import { parseDiff, foldRows, changeStarts, LARGE_DIFF } from "./diffmodel.js";
 import { buildTree, flattenTree, nextFile } from "./tree.js";
 import { languageFor } from "./highlight.js";
 import {
-  colorSides, unifiedLines, baseKey, clampWidth, reviewFiles, treeMove, firstFile, reviewShown, filterBranches,
+  colorSides, unifiedLines, oneSided, baseKey, clampWidth, reviewFiles, treeMove, firstFile, reviewShown, filterBranches,
   jumpTarget, anchorRow, clampScroll, wheelAxis, longestColumns, insertDocs, rowSizes, stripRows, withBase, unitLines,
 } from "./viewmodel.js";
 import { header, baseMenu } from "./header.js";
@@ -327,7 +327,7 @@ export default class Review extends View {
     this.docsOn = shared("review.docs") !== "off";
     this.docGutter = Boolean(languageFor(this.open)?.block);
     this.display = this.docGutter ? insertDocs(folded, (key) => this.docsOn !== this.flipped.has(key)) : folded;
-    this.lines = this.view === "unified" ? unifiedLines(this.display) : this.display;
+    this.lines = this.unifiedLayout() ? unifiedLines(this.display) : this.display;
     this.lines = insertComments(this.lines, this.comments(), this.draft, this.open);
     this.starts = changeStarts(this.lines);
     this.longest = longestColumns(this.lines);
@@ -336,6 +336,9 @@ export default class Review extends View {
     this.sized = null;
     this.change = Math.min(this.change, Math.max(0, this.starts.length - 1));
   }
+
+  // One column: the unified view, or a file with only one side.
+  unifiedLayout() { return this.view === "unified" || Boolean(this.diff && oneSided(this.diff.rows)); }
 
   // item_sizes for the list, kept until the rows or the row height change.
   sizes(rh) {

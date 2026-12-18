@@ -25,7 +25,7 @@ export function lineKey(line) {
   return `${row.old?.n ?? ""}:${row.new?.n ?? ""}${line.side && line.side !== "both" ? `:${line.side}` : ""}`;
 }
 
-const tint = (t, kind) => kind === "changed" ? t.ansi4 + "22" : kind === "added" ? t.ansi2 + "22" : kind === "removed" ? t.ansi1 + "22" : null;
+const tint = (t, kind) => kind === "changed" ? t.ansi4 + "33" : kind === "added" ? t.ansi2 + "33" : kind === "removed" ? t.ansi1 + "33" : null;
 
 function text(spans, ranges, palette, t, hl) {
   return paintLine(spans ?? [], ranges ?? []).map((s) => div().flex_none().whitespace_nowrap()
@@ -165,7 +165,7 @@ function body(v, t, size) {
   }
   if (!d.rows.length) return message(t, [d.status === "A" ? "Empty file" : "No text changes"]);
   const cw = v.cw?.size === size ? v.cw.width : charWidth(size);
-  const unified = v.view === "unified";
+  const unified = v.unifiedLayout();
   const c = {
     t, size, cw, rh: rowHeight(size), palette: colors(t), word: t.ansi4 + "55",
     gw: Math.ceil(Math.max(3, String(v.maxLine).length) * cw) + 14,

@@ -353,3 +353,13 @@ test("withBase sets, replaces and drops one repo|branch key", () => {
   assert.deepEqual(withBase({ "r|b": "old", "x|y": "z" }, "r|b", null), { "x|y": "z" });
   assert.deepEqual(withBase("junk", "r|b", null), {});
 });
+
+test("oneSided: an added or deleted file, not a mixed one", async () => {
+  const { oneSided } = await import("../mods/grand-neos/viewmodel.js");
+  const add = { kind: "added", new: { n: 1 } }, del = { kind: "removed", old: { n: 1 } }, same = { kind: "same", old: { n: 1 }, new: { n: 1 } };
+  assert.equal(oneSided([add, add]), true);
+  assert.equal(oneSided([del]), true);
+  assert.equal(oneSided([same, add]), false);
+  assert.equal(oneSided([add, del]), false);
+  assert.equal(oneSided([]), false);
+});

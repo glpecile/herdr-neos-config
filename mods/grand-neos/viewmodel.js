@@ -76,6 +76,9 @@ const CHANGE = new Set(["changed", "added", "removed"]);
 
 // The display rows as one column: a change block's old sides first, then its new sides (as git
 // shows it). Lines are {kind, side: "old" | "new" | "both", row}; folds stay {kind: "fold", row}.
+/** True when every row has only an old side or only a new side: an added or a deleted file. */
+export const oneSided = (rows) => rows.length > 0 && (rows.every((r) => !r.old) || rows.every((r) => !r.new));
+
 export function unifiedLines(display) {
   const out = [];
   let i = 0;
