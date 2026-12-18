@@ -11,7 +11,7 @@ const STUBS = {
 const APP = `${homedir()}/.config/herdr-app`;
 const TYPES = {
   [STUBS.herdr]: `${APP}/herdr.d.ts`,
-  [STUBS["gpui-kit"]]: new URL("../mods/air-neos/gpui-kit.d.ts", import.meta.url),
+  [STUBS["gpui-kit"]]: `${APP}/gpui-kit.d.ts`,
 };
 
 export async function resolve(specifier, context, next) {
