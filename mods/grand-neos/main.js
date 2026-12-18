@@ -67,6 +67,7 @@ export default class Review extends View {
         } catch (e) { console.log(e); }
       }
     });
+    this.trackShown(cx, true); // the first load: init runs when the tab first shows
   }
 
   close() {
@@ -108,8 +109,7 @@ export default class Review extends View {
   // ---- watching -------------------------------------------------------------------------------
 
   // The watch runs only while this tab is the shown space's selected tab; showing it again reloads.
-  trackShown(cx) {
-    const shown = !checking() && reviewShown(spaces(), panes(), this.space);
+  trackShown(cx, shown = !checking() && reviewShown(spaces(), panes(), this.space)) {
     // A hidden tab may not render, so a new terminal folder (review.target) also reloads.
     const target = shared("review.target")?.[this.space] ?? null;
     if (shown === this.shown) {
