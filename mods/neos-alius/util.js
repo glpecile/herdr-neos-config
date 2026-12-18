@@ -30,6 +30,27 @@ export function frontMatter(text) {
   return m ? "```yaml\n" + m[1] + "\n```\n" + text.slice(m[0].length) : text;
 }
 
+const attrs = s => Object.fromEntries([...s.matchAll(/([\w-]+)="([^"]*)"/g)].map(m => [m[1], m[2]]));
+
+/** The tags of Notion's Markdown export as Markdown: a callout is a quote that starts with its icon, a mention is a link. */
+export function notionToMarkdown(body) {
+  if (!/<(callout|mention-[\w-]+|empty-block)[\s/>]/.test(body)) return body;
+  return body
+    .replace(/<!--[\s\S]*?-->\s*/g, "")
+    .replace(/<mention-[\w-]+([^>]*)>([\s\S]*?)<\/mention-[\w-]+>/g, (_m, a, label) => {
+      const { url } = attrs(a);
+      return url ? `[${label}](${url})` : label;
+    })
+    .replace(/<mention-[\w-]+([^>]*)\/>/g, (_m, a) => { const { url } = attrs(a); return url ? `<${url}>` : ""; })
+    .replace(/<empty-block\s*\/>/g, "")
+    .replace(/<callout([^>]*)>([\s\S]*?)<\/callout>/g, (_m, a, inner) => {
+      const { icon } = attrs(a);
+      const lines = inner.replace(/^\s*\n|\n\s*$/g, "").split("\n").map(l => l.replace(/^\t| {2}/, ""));
+      if (icon && lines.length) lines[0] = `${icon} ${lines[0]}`;
+      return lines.map(l => (l.trim() ? `> ${l}` : ">")).join("\n");
+    });
+}
+
 export function matches(text, query, limit = 1000) {
   const out = [];
   if (!query) return out;
