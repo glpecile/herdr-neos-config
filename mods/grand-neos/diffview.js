@@ -10,6 +10,7 @@ import { paintLine, clampScroll } from "./viewmodel.js";
 import { LARGE_DIFF } from "./diffmodel.js";
 import { docContent, docIcon, docClickStrip, DOC_ICON } from "./javadoc.js";
 import { inRange } from "./comments.js";
+import { SHAPE, nested } from "./neos.js";
 
 export const rowHeight = (size) => Math.ceil(size * 1.5);
 const charWidth = (size) => size * 0.6; // until the probe reports the font's real advance
@@ -89,7 +90,7 @@ function commentRow(c, comment, unified) {
   const lines = comment.n2 ? `lines ${comment.n}–${comment.n2}` : `line ${comment.n}`;
   return h_flex().w_full().h(2 * c.rh).flex_none().items_center().font_family(".SystemUIFont").text_size(c.size - 1)
     .child(div().w(unified ? 2 * c.gw : c.gw).flex_none())
-    .child(h_flex().flex_1().min_w(0).h(2 * c.rh - 10).mx(8).px(10).gap(8).items_center().rounded(6)
+    .child(h_flex().flex_1().min_w(0).h(2 * c.rh - 10).mx(8).px(10).gap(8).items_center().rounded(SHAPE.md)
       .border_1().border_color(t.accent + "88").bg(t.accent + "18")
       .child(svg("mods/workspace-chrome/square-pen.svg").size(12).flex_none().text_color(t.accent))
       .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(comment.text))
@@ -158,7 +159,7 @@ function body(v, t, size) {
   const d = v.diff;
   if (d.binary) return message(t, ["Binary file changed"]);
   if (d.rows.length > LARGE_DIFF && !v.showLarge) {
-    return message(t, [`Large diff (${d.rows.length} lines)`], div().id("review-show-anyway").px(10).py(4).rounded(6)
+    return message(t, [`Large diff (${d.rows.length} lines)`], div().id("review-show-anyway").px(10).py(4).rounded_full()
       .border_1().border_color(t.border).text_color(t.foreground).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => { v.showAnyway(); cx.notify(); }).child("Show anyway"));
   }
@@ -216,7 +217,7 @@ function gutterStrip(v, c, side, x, w, zoom) {
     })
     .on_window_mouse_up("left", (_e, cx) => { if (v.selecting) { v.releaseGutter(); cx.notify(); } })
     .when(hover >= 0, (e) => e.child(div().absolute().top(lineTop(v, c, hover) + (c.rh - 16) / 2).left(2).size(16)
-      .rounded(4).bg(c.t.accent).text_color(c.t.accent_foreground).flex().items_center().justify_center()
+      .rounded(SHAPE.xs).bg(c.t.accent).text_color(c.t.accent_foreground).flex().items_center().justify_center()
       .text_size(13).font_family(".SystemUIFont").child("+")));
 }
 
@@ -227,13 +228,13 @@ function draftBox(v, c, unified) {
   const t = c.t, top = lineTop(v, c, i);
   const lines = d.n2 ? `Lines ${d.n}–${d.n2}` : `Line ${d.n}`;
   return v_flex().absolute().top(top + 3).h(3 * c.rh - 6).left(unified ? 2 * c.gw + 8 : c.gw + 8).right(16)
-    .px(10).py(6).gap(4).rounded(6).border_1().border_color(t.accent).bg(t.popover).shadow_md()
+    .px(10).py(6).gap(4).rounded(SHAPE.md).border_1().border_color(t.accent).bg(t.popover).shadow_md()
     .font_family(".SystemUIFont").text_size(12)
     .child(h_flex().gap(8).items_center().text_color(t.dim)
       .child(div().text_color(t.foreground).child(`${lines}${d.side === "old" ? " (old version)" : ""}`))
       .child(div().flex_1())
       .child(div().child(d.editId ? "Enter saves · empty deletes · Esc cancels" : "Enter saves · Esc cancels")))
-    .child(Input.new(v.commentInput).w_full().flex_1().px(8).rounded(5).border_1().border_color(t.border).bg(t.background).text_color(t.foreground));
+    .child(Input.new(v.commentInput).w_full().flex_1().px(8).rounded(nested(SHAPE.md, 6)).border_1().border_color(t.border).bg(t.background).text_color(t.foreground));
 }
 
 export function diffPane(v, t, size) {
